@@ -1,0 +1,62 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Environment / secrets
+.env
+
+# Data — raw data is never committed
+data/raw/
+data/processed/
+
+# Model artifacts
+*.pkl
+*.joblib
+*.pt
+*.pth
+*.onnx
+*.h5
+*.model
+
+# Experiment tracking
+wandb/
+mlruns/
+.mlflow/
+catboost_info/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Submissions — keep sample, ignore generated CSVs
+submissions/*.csv
+submissions/_archive
+submissions/*.json
+!submissions/sample_submission.csv
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
