@@ -94,6 +94,10 @@ python src/models/train.py --config configs/train_config.yaml
 python src/models/predict.py --config configs/train_config.yaml
 ```
 
+## Contributing
+
+Team contribution workflow, branch strategy, PR checklist, and quality rules are documented in [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Approach
 
 1. **EDA** — distribution of demand, feature correlations, geohash clustering
