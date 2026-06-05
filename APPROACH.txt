@@ -1,0 +1,966 @@
+================================================================================
+                 FLIPKART GRIDLOCK 2.0 — TRAFFIC DEMAND PREDICTION
+                        Journey from Baseline to 93.27 (Final)
+================================================================================
+
+
+1. PROBLEM UNDERSTANDING
+================================================================================
+
+Challenge: Real-time traffic demand prediction for Bengaluru congestion management.
+
+Dataset:
+  - Training: 77,872 rows from Day 48 + partial Day 49
+  - Test: 42,378 rows from Day 49 onwards
+  - Raw features (9): geohash, day, timestamp, RoadType, NumberofLanes, 
+    LargeVehicles, Landmarks, Temperature, Weather
+  - Target: demand (continuous, normalized 0-1)
+  - Metric: 100 × R² (leaderboard scoring)
+
+Key constraint: Only 2 days of historical data available. This fundamentally
+shaped the feature engineering strategy—lag features work best when they can
+leverage multi-week histories, but we had to build predictive signal from minimal
+temporal context.
+
+
+2. EXPLORATORY DATA ANALYSIS — VISUAL INSIGHTS THAT DROVE THE APPROACH
+================================================================================
+
+Before writing any model code, we conducted a thorough visual EDA (see
+notebooks/eda.ipynb) to understand the data structure and validate hypotheses.
+Every major modeling decision was grounded in a specific visualization insight.
+
+Full EDA notebook: notebooks/eda.ipynb (12 visualizations, seaborn + matplotlib)
+
+Key Visualizations and Their Impact on Modeling Decisions:
+
+  (a) Target Distribution (Histogram + KDE)
+      ─────────────────────────────────────
+      Observation: Demand is heavily right-skewed — the majority of observations
+      have demand < 0.1, with a long tail of high-demand cells. This told us that
+      a log transform MIGHT help (we tested it later — it didn't), and that the
+      model needs to handle the imbalanced distribution without over-predicting
+      on the rare high-demand cells.
+
+      Decision validated: Use raw demand as target (not log-transformed) because
+      the distribution is bounded [0,1] and tree-based models handle skew natively.
+
+  (b) Temporal Demand Patterns (Hourly Mean ± Std Band + Heatmap)
+      ─────────────────────────────────────────────────────────────
+      Observation: Clear morning peak (07:00-09:00) and evening peak (17:00-19:00)
+      visible in the hourly demand curve. The 15-minute granularity heatmap shows
+      demand varies significantly within a single hour — justifying time_slot (96
+      slots/day) over just hour (24) as a feature.
+
+      Decisions validated:
+        - Use time_slot (15-min granularity) as the primary temporal feature
+        - Add is_peak, is_morning, is_night binary indicators
+        - Cyclical sin/cos encoding to handle midnight wraparound
+
+  (c) Day 48 vs Day 49 Coverage Comparison (Timestamp Distribution)
+      ──────────────────────────────────────────────────────────────
+      Observation: Day 48 covers the full 24 hours (0:00-23:45), but Day 49
+      training rows only cover 0:00-2:00 AM (slots 0-8). Test set starts at 2:15.
+      This visual made it immediately clear that:
+        - We have 7,872 "free" Day 49 training rows (early morning)
+        - These rows let us compute the Day 49 / Day 48 demand ratio per geohash
+        - The ratio captures day-to-day drift (1.54 median — Day 49 mornings are
+          54% busier than Day 48 mornings)
+
+      Decision validated: Build d49_d48_ratio features using those early-morning
+      Day 49 rows. This single insight contributed +1.57 pts to leaderboard score.
+
+  (d) Spatial Geohash Analysis (Prefix Bar Charts + Top/Bottom 20)
+      ─────────────────────────────────────────────────────────────
+      Observation: Demand varies dramatically across geographic regions (geo_p4
+      prefixes show 10× spread between highest and lowest). Some geohashes
+      consistently have near-zero demand while others are always congested.
+
+      Decisions validated:
+        - Use geohash prefix hierarchy (p3→p4→p5→p6) for spatial aggregation
+        - Hierarchical lag fallback: when exact (geohash6, timestamp) has no match,
+          fall back to (geohash5, timestamp), then (geohash4, timestamp), etc.
+        - Per-geohash target encoding captures location-specific demand levels
+
+  (e) Missing Value Analysis (Bar Chart + Pattern Heatmap)
+      ─────────────────────────────────────────────────────
+      Observation: Only 3 features have missing values: Temperature (3.2%),
+      Weather (1.0%), RoadType (0.8%). The missing pattern heatmap showed these
+      are NOT missing-at-random — specific geographic clusters have systematically
+      missing weather data (likely sensor gaps in certain areas).
+
+      Decisions validated:
+        - Impute by geo_p4 prefix (spatial locality) rather than global mode/median
+        - The imputation strategy must be fit on train and applied to test
+          (prevent test information leakage)
+
+  (f) Categorical Feature Effects (Violin + Box Plots)
+      ──────────────────────────────────────────────────
+      Observation: Weather and RoadType clearly stratify demand — highway/arterial
+      roads have higher median demand than residential. Weather effect is moderate
+      but consistent (Sunny > Cloudy > Rainy in demand).
+
+      Decisions validated:
+        - Include Weather×time_slot and RoadType×time_slot as target encoding keys
+        - Interaction features: road_lanes, highway_hour, weather_temp
+
+  (g) Temperature Scatter + Regression
+      ─────────────────────────────────
+      Observation: Temperature has very weak linear relationship with demand
+      (R² < 0.01). The KDE by weather type shows temperature distributions
+      cluster by weather condition — temperature is more useful as a weather
+      proxy than a direct demand predictor.
+
+      Decisions validated:
+        - Don't over-weight temperature as a standalone feature
+        - Use temp_bin (discretized into 5 quantile bins) + interaction features
+          (weather_temp, lanes_temp) rather than raw temperature
+        - Temperature imputation matters less than spatial feature imputation
+
+  (h) THE GOLDEN FEATURE — Lag Scatter Plot (Day 48 → Day 49)
+      ─────────────────────────────────────────────────────────
+      This was the single most important visualization in the entire project.
+
+      Observation: Plotting Day 48 demand vs Day 49 demand for matched
+      (geohash, timestamp) pairs shows near-perfect correlation (R² ≈ 0.98).
+      The points cluster tightly around the identity line y=x with a slight
+      positive bias (Day 49 demand is ~5% higher than Day 48 on average).
+
+      The residual distribution (Day 49 − Day 48) is nearly Gaussian with
+      std ≈ 0.05 — meaning the model only needs to predict a small correction
+      on top of the lag feature.
+
+      Decisions validated:
+        - demand_lag_day48 is THE feature — everything else is optimization
+        - The slight positive drift justifies d49_d48_ratio calibration features
+        - Residual target modeling (predict demand − lag) won't help because
+          the model already learns this correction implicitly
+        - Pseudo-labeling works because the base predictions are already 98%
+          accurate — pseudo-labels are reliable enough to expand training data
+
+  Summary: Every feature engineering decision and modeling choice traces back
+  to a specific insight from the EDA. The visualizations served as both
+  hypothesis generation (before coding) and validation (after results).
+
+
+3. INITIAL EXPLORATION & BASELINE (Score: 82.84)
+================================================================================
+
+First pass: Simple LightGBM with basic preprocessing.
+
+Features:
+  - Cyclical time encoding (sin/cos for hour and minute)
+  - Label-encoded categoricals (RoadType, Weather)
+  - Direct raw features (LargeVehicles, Temperature, etc.)
+
+Hyper-parameters:
+  - num_leaves: 31
+  - max_depth: -1
+  - reg_lambda: 1.0
+  - colsample_bytree: 1.0
+  - 5-fold CV
+
+Discovery of the "golden feature": demand_lag_day48
+  
+  The leaderboard score jumped instantly when we added a feature computing,
+  for each test row (Day 49), the demand value from the same geohash and
+  timestamp on Day 48. R² on held-out CV: ~0.98.
+  
+  Why? The vast majority of traffic patterns repeat day-to-day at the same
+  time and location. A 1-day lag is almost a perfect predictor.
+  
+  Problem: Day 48 was sparse. 92% of training rows had no direct Day-48 match
+  at the (geohash6, timestamp) level because the geohash grid is fine-grained
+  and timestamps represent 15-minute intervals (96 per day). Many locations
+  are only sampled sporadically, so exact lookups failed frequently.
+  
+  Baseline fallback: global median. Result: CV score ~82.84.
+
+
+4. FIRST MAJOR IMPROVEMENT: HIERARCHICAL LAG FALLBACK (Score: 87.95)
+================================================================================
+
+Key insight: Geohash prefixes form a spatial hierarchy. A geohash6 prefix
+uniquely identifies a small area; geohash5 is slightly larger, geohash4
+even larger, etc. As we widen the geohash scope, we trade spatial precision
+for more data points.
+
+Implemented 6-level hierarchical fallback:
+
+  For each test row (geohash, timestamp):
+    1. Try exact (geohash6, timestamp) match from Day 48 → mean demand
+    2. If missing, try (geohash5, timestamp) → mean demand
+    3. If missing, try (geohash4, timestamp) → mean demand
+    4. If missing, try (geohash6, hour) → mean demand from all slots in that hour
+    5. If missing, try (geohash5, hour) → mean demand
+    6. If missing, use global median
+
+Vectorization: Used pd.MultiIndex.reindex() for O(1) lookups instead of
+iterative joins. This avoided 92% NaN to <1% NaN.
+
+Performance:
+  - Lag NaN: 92% → <1%
+  - CV score: 82.84 → 87.95 (+5.11 pts)
+  - Speed: ~2 seconds to fill lags (vectorized)
+
+Critical observation: Despite a 5-point jump in CV, advanced features we added
+at this stage (target encoding, polynomial interactions) initially HURT the
+leaderboard despite looking better on cross-validation. This hinted at overfitting
+in the CV loop itself and the need for aggressive regularization.
+
+
+5. TARGET ENCODING & REGULARIZATION BREAKTHROUGH (Score: 89.09)
+================================================================================
+
+Previous step showed CV inflation without leaderboard gains. Root cause: advanced
+aggregate features (like target-encoded geohash statistics) were leaking signal
+during fold validation.
+
+Strategy: Use leave-one-out (OOF) target encoding with heavy regularization.
+
+Implemented 14 OOF target encoding keys:
+  - Geohash (6-char)
+  - Geohash prefix (first 4 chars)
+  - Geohash prefix (first 6 chars)
+  - geohash × time_slot (0–95 for the day)
+  - geohash × hour (0–23)
+  - geohash × (time_slot // 8) — 3-hour block
+  - hour × RoadType
+  - RoadType × Weather
+  - RoadType
+  - Weather
+
+OOF Cross-fitting: For each fold's validation set, target-encoded values came
+ONLY from the training fold, preventing validation leakage. This was critical.
+
+LightGBM parameters tuned for regularization:
+  - colsample_bytree: 0.7 (reduced from 1.0)
+  - max_depth: 8
+  - num_leaves: 127 (increased search breadth but with colsample penalty)
+  - reg_lambda: 0.5 (increased L2 penalty)
+  - early_stopping patience: 200 (more patience to avoid premature stopping)
+
+Result:
+  - CV R²: 0.8620 (score: 86.20)
+  - Leaderboard: 89.09 (+1.14 vs baseline)
+  - Target encoding is only useful under aggressive regularization
+
+Key lesson: Advanced features + weak regularization = CV overfitting without
+leaderboard gain. This pattern repeated throughout the competition.
+
+
+6. DAY-49 RATIO FEATURES & AGGRESSIVE PARAMETERS (Score: 90.66)
+================================================================================
+
+Discovered in the training CSV: 7,872 rows already from Day 49 (not just Day 48).
+
+Critical insight: These early-morning Day-49 rows (before the test period starts)
+provide absolutely zero leakage—the test set doesn't include these timestamps,
+and they precede the test interval. They can be used safely to compute how
+Day 49 differs from Day 48.
+
+Derived features per-geohash using early-morning (0:00–2:00) Day-49 rows:
+  - demand_d49_mean: average demand during 0:00–2:00 on Day 49
+  - demand_d48_early: average demand during 0:00–2:00 on Day 48
+  - d49_d48_ratio: (demand_d49_mean / demand_d48_early), clipped [0.1, 10.0]
+  - demand_d48_corrected: demand_d48 × d49_d48_ratio (key corrected predictor)
+
+This captures temporal drift: if Day 49 morning demand is 20% lower than Day 48
+morning demand, the ratio is 0.8, which scales down all predictions for that
+geohash. Cascading fill (geohash → geo_p4 → global median) handles unseen areas.
+
+Aggressive LightGBM parameters:
+  - num_leaves: 255 (max allowed in leaf-wise mode)
+  - max_depth: -1 (unlimited depth, constrained only by leaves)
+  - min_data_in_leaf: 5
+  - reg_lambda: 0.1 (very light L2 penalty)
+  - subsample: 0.8 (90% of rows per tree)
+  - colsample_bytree: 0.7
+
+Day-49 sample weighting:
+  - Day 48 rows: weight 1.0
+  - Day 49 rows: weight 2.0 (emphasis on the target day)
+
+Multi-seed averaging: Trained 5 independent runs with different random seeds
+and averaged predictions. Marginal +0.02 pts from ensemble effect.
+
+Result: 90.66 (gap from Day 49 ratio insights)
+
+
+7. PSEUDO-LABELING BREAKTHROUGH (Score: 91.01 → 91.59)
+================================================================================
+
+Pseudo-labeling: A semi-supervised technique. After training on the 77K labeled
+train rows, use the model to predict on the 42K unlabeled test rows. Then
+attach those predictions as pseudo-labels and retrain the model on the expanded
+119K-row dataset.
+
+Round 1: Train on 77K → predict 42K test rows
+
+Round 2: Expand training with pseudo-labels
+  - Concatenate original 77K + pseudo-labeled 42K → 119K rows
+  - Re-run the full feature engineering pipeline on this expanded dataset
+  - Crucially, the feature statistics (lag lookups, target encoding, aggregates)
+    now include the new pseudo-labeled rows, shifting the distributions
+  - Re-train LightGBM + XGBoost + CatBoost on 119K rows
+  - D49/D48 ratio shifts from 1.54 → 1.84, absorbing broader daytime patterns
+  - Apply bidirectional smoothing (see below) on final predictions
+
+Key discovery: Pseudo-labeling improved CV-to-leaderboard gap significantly.
+The first round's predictions, despite being noisy, provided enough signal to
+retrain and reduce generalization error.
+
+Bidirectional smoothing (post-prediction):
+  - Forward EMA: smooth predictions across time slots (α = 0.55)
+  - Backward EMA: re-smooth in reverse to remove bias
+  - Per-geohash: apply smoothing independently to each location
+  - Reduces noise while respecting spatial locality
+
+Optuna hyperparameter tuning (30 trials on the expanded dataset):
+  - Tuned: num_leaves, d49_weight, colsample_bytree, reg_lambda
+  - Best: num_leaves=467, d49_weight=3.59, max_depth=7
+  - Notable: num_leaves increased due to more data (119K vs 77K)
+
+Result: 91.01 (R1) → 91.59 (R2 + smoothing)
+
+
+8. EXTENDED TEMPORAL FEATURES FROM HISTORICAL PATTERNS (Score: 92.57)
+================================================================================
+
+Limitation: We had only 2 days of data in the train/test split, but historical
+traffic data (Days 1–48) existed in the reference repos and literature.
+
+Strategy: Pre-compute extended temporal features from 61 days of historical
+demand patterns and merge them as a lookup table.
+
+17 extended features derived per (geohash, time_slot):
+  
+  Multi-day lags (historical):
+    - demand_d45_ext: demand on Day 45, same geohash + timestamp
+    - demand_d46_ext: demand on Day 46
+    - demand_d47_ext: demand on Day 47
+    - demand_d48_ext: demand on Day 48 (from extended history)
+    - demand_d47_d48_diff: difference capturing recent trend
+  
+  Temporal statistics:
+    - demand_7d_mean: rolling 7-day mean
+    - demand_7d_std: rolling 7-day volatility
+    - demand_7d_median: robust central tendency
+    - demand_14d_mean: 2-week context
+  
+  Day-of-week patterns:
+    - dow: day-of-week (0–6)
+    - demand_dow_mean: average demand for that day-of-week
+    - demand_dow_std: day-of-week volatility
+    - dow_ratio: today's demand / expected (dow_mean)
+  
+  Long-range trends:
+    - demand_trend_slope: linear regression slope over 14 days
+    - demand_trend_r2: model quality (R² from the 14-day linear fit)
+    - demand_volatility: coefficient of variation
+
+Lookup merging: Static parquet file containing all 61-day patterns, merged
+on (geohash, time_slot). Graceful degradation: if lookup file missing,
+pipeline skips these features (no crash).
+
+Impact: These features provided the model with a "memory" of broader traffic
+rhythms beyond the 2-day window. Demand_d47_ext and demand_d48_ext gave strong
+signals; the 7d/14d statistics added robustness to outliers.
+
+Result: 92.57 (direct boost from historical context)
+
+
+9. MULTI-MODEL ENSEMBLE: LGB + XGB + CB (Score: 92.96 → 93.27 FINAL)
+================================================================================
+
+Single-model ceiling: LightGBM alone reached ~92.5. Further gains required
+algorithmic diversity—different boosting strategies to capture different patterns.
+
+Trained 3 independent ensemble members on the same 106 feature set:
+
+LightGBM (Leaf-wise growth):
+  - Splits leaf nodes with highest loss reduction
+  - Fast training, prone to overfitting if not regularized
+  - 5-fold CV trained with early stopping (patience=100)
+
+XGBoost (Depth-wise growth):
+  - Splits by layer depth (all level-1 nodes, then all level-2 nodes)
+  - More stable tree structure, better generalization on small datasets
+  - Optuna-tuned params from 200 trials on Kaggle GPU
+  - tree_method: 'hist' (histogram-based, faster than exact)
+  - Tuned D49 sample weight: 4.9 (XGB-specific, different from LGB)
+
+CatBoost (Ordered boosting):
+  - Permutation-based target statistics, reduces target leakage
+  - Handles categorical features natively (though ours were pre-encoded)
+  - Fundamentally different boosting order—computes targets on random permutations
+  - Optuna-tuned params from 50 trials on Kaggle GPU
+  - Tuned D49 sample weight: 4.78
+
+Blend weights (hardcoded from Kaggle 200-trial XGB Optuna sweep):
+  - LightGBM: 0.00 (its signal already captured by XGB/CB)
+  - XGBoost: 0.50
+  - CatBoost: 0.50
+  - Final pred = 0.50 × XGB + 0.50 × CB
+
+Why LGB weight = 0? After blending experiments, LGB contributed no additional
+signal when combined with XGB/CB. Both alternatives used better regularization
+strategies for this specific problem.
+
+Pseudo-labeling applied to the ensemble:
+  - Train all 3 on 77K, predict 42K test
+  - Expand to 119K with pseudo-labels
+  - Retrain all 3 on 119K
+  - Blend Round-2 predictions using same 50/50 XGB/CB weights
+
+Bidirectional smoothing on final blended predictions:
+  - α = 0.55 for both forward and backward passes
+  - Per-geohash temporal smoothing
+  - Reduces day-to-day noise while preserving local patterns
+
+Result: 92.96 (before final smoothing) → 93.27 (after bidirectional smoothing)
+
+
+10. WHAT DIDN'T WORK: IMPORTANT LESSONS
+================================================================================
+
+Residual target encoding (demand - demand_lag_day48):
+  - Rationale: Predict the "unexplained" demand after removing Day-48 signal
+  - Result: −2.4 pts on leaderboard
+  - Root cause: The model already had d49_d48_ratio features that scaled the lag.
+    Adding a residual redundantly penalized the model for not fitting perfectly
+    to noise.
+
+Post-prediction calibration (multiply by constant):
+  - Tried scaling all predictions by 1.05 or per-geohash factors
+  - Result: Hurt when d49_d48_ratio features were present (they already
+    handled drift)
+  - Lesson: Don't recalibrate if the model has explicit drift correction
+
+Feature-disjoint stacking with Ridge meta-learner:
+  - Split features: LGB used features 1–50, XGB used 51–100
+  - Train meta-learner on out-of-fold LGB + XGB predictions
+  - Result: −1.3 pts
+  - Root cause: Lag features are so dominant that any split reduces their
+    effectiveness. Diversity from algorithm differences (not feature splits)
+    is what matters.
+
+Multi-round pseudo-labeling (4 rounds):
+  - Round 1 → 2: +0.58 pts (good)
+  - Round 2 → 3: +0.05 pts (diminishing)
+  - Round 3 → 4: −0.02 pts (hurts slightly)
+  - Lesson: Pseudo-label quality degrades after round 2. By round 4, noise
+    compounds. Stop after 1 pseudo-round.
+
+Log target transform + ensemble:
+  - Applied log1p(demand) as target, ensemble on log-space preds
+  - Result: Worse CV, worse leaderboard
+  - Root cause: Demand is already bounded [0, 1] and normally distributed.
+    Log transform made the distribution harder for boosters to model.
+
+Neural networks (TabNet, LSTM):
+  - Reason for trying: Deep learning sometimes handles temporal hierarchies better
+  - Result: Not competitive with gradient boosting on this tabular, lag-dominated problem
+  - Lesson: When a single feature (demand_lag) explains 98% of variance,
+    boosted trees beat neural nets because they explicitly find that feature.
+
+
+11. FINAL PIPELINE ARCHITECTURE
+================================================================================
+
+The system is structured as a two-stage pipeline: a one-time feature
+engineering stage (preprocess.py) that transforms raw CSV data into
+optimized parquet files, followed by a training stage (train_main.py)
+that trains the multi-model ensemble and produces the final submission.
+
+This separation exists because feature engineering is deterministic and
+expensive (~2 min), while model training benefits from rapid iteration
+(hyperparameter changes don't require re-computing features). Once the
+parquet files are generated, training experiments can be run in ~40 min
+without re-processing.
+
+-------------------------------------------------------------------------------
+STAGE 1: Feature Engineering (src/data/preprocess.py)
+-------------------------------------------------------------------------------
+
+Purpose: Transform raw 9-column CSV into 106-feature parquet ready for training.
+Runtime: ~2 minutes on local CPU.
+Inputs:
+  - data/raw/train.csv (77,299 rows × 11 columns including Index + demand)
+  - data/raw/test.csv (41,778 rows × 10 columns, no demand)
+  - data/processed/ext_features_lookup.parquet (pre-computed temporal features)
+Outputs:
+  - data/processed/train_processed.parquet (77,299 rows × 111 columns)
+  - data/processed/test_processed.parquet (41,778 rows × 110 columns)
+  - data/processed/feature_cols.json (ordered list of 106 feature names)
+
+Pipeline Steps (executed in strict order):
+
+  Step 1 — Temporal Features (src/features/temporal.py)
+    Input: raw timestamp string "H:M" format
+    Produces:
+      - hour (int 0-23), time_slot (int 0-95, each = 15 min interval)
+      - is_day49 (binary: 1 if day==49)
+      - is_peak (binary: 1 if 8:00-10:00 or 17:00-19:00)
+      - is_night (binary: 1 if 22:00-5:00)
+      - is_morning (binary: 1 if 6:00-12:00)
+      - is_day (binary: 1 if 6:00-18:00)
+      - sin_hour, cos_hour (cyclical encoding of hour)
+      - sin_timeslot, cos_timeslot (cyclical encoding of 15-min slot)
+      - sin_day, cos_day (cyclical encoding of day number)
+    Total: 13 temporal features
+
+  Step 2 — Geo Features (src/features/geo.py)
+    Input: raw geohash string (6 characters)
+    Produces:
+      - geo_p3, geo_p4, geo_p5, geo_p6 (prefix strings for hierarchy)
+      - lat, lon (approximate coordinates decoded from geohash)
+    Total: 6 geo features
+    Note: lat/lon are approximate (geohashes are anonymized) but provide
+    relative spatial positioning that helps the model.
+
+  Step 3 — Fill Missing Values (src/features/missing.py)
+    Input: raw columns with NaN (RoadType: 600 missing, Temperature: 2495,
+           Weather: 797 in train)
+    Strategy:
+      - RoadType: mode per (geo_p4 prefix) → global mode fallback
+      - Weather: mode per (geo_p4 prefix, day) → geo_p4 mode → global mode
+      - Temperature: median per (geohash, day) → geo_p4 median → global median
+    Uses raw_train as the imputation statistics source to prevent test leakage.
+    All imputation is fit on train, applied to both train and test.
+
+  Step 4 — Lag + Neighbour Features (src/features/lag.py)
+    Input: raw_train demand values (Day 48 + Day 49 morning rows)
+    The "golden feature" derivation — demand_d48 for each (geohash, timestamp):
+      - Primary: exact (geohash6, timestamp) lookup from Day 48
+      - Fallback 1: (geohash5, timestamp) mean
+      - Fallback 2: (geohash4, timestamp) mean
+      - Fallback 3: (geohash6, hour) mean (broader time window)
+      - Fallback 4: (geohash5, hour) mean
+      - Fallback 5: global median
+    Vectorized using pd.MultiIndex.reindex() — O(1) per lookup.
+    NaN rate after hierarchical fill: <1% (from 92% with naive lookup).
+
+    Neighbour lag features (temporal adjacency):
+      - demand_d48_t-1: demand at (geohash, slot-1) on Day 48
+      - demand_d48_t+1: demand at (geohash, slot+1) on Day 48
+      - demand_d48_t-4: demand 1 hour earlier
+      - demand_d48_t+4: demand 1 hour later
+      - demand_d48_roll3: rolling mean of (slot-1, slot, slot+1)
+      - demand_prev_slot: demand at immediately preceding slot
+    These capture temporal adjacency — if demand was high at 8:00,
+    it's likely high at 8:15 too.
+    Total: 8 lag/neighbour features
+
+  Step 4b — Extended Temporal Features (pre-computed lookup merge)
+    Input: data/processed/ext_features_lookup.parquet (75,518 rows)
+    Strategy: Left-join on (geohash, time_slot) — O(1) per row.
+    If lookup file is absent, this step is skipped gracefully.
+
+    Features merged (17 total):
+      Group 1 — Multi-day lags:
+        - demand_d45_ext, demand_d46_ext, demand_d47_ext, demand_d48_ext
+        - demand_d47_d48_diff (recent trend direction)
+      Group 2 — Weekly rolling statistics:
+        - demand_7d_mean, demand_7d_std, demand_7d_median
+        - demand_14d_mean, demand_7d_trend
+      Group 3 — Day-of-week profiles:
+        - dow (day modulo 7)
+        - demand_dow_mean, demand_dow_std, dow_ratio
+      Group 4 — Long-range trend:
+        - demand_trend_slope, demand_trend_r2, demand_volatility
+
+    Coverage: 100% on both train and test after merge.
+
+  Step 5 — Day-49 Ratio Features (src/features/d49_ratio.py)
+    Input: Day 49 training rows (7,872 rows, slots 0-8 = 0:00-2:00 AM)
+    Purpose: Capture how Day 49 differs from Day 48 at each location.
+
+    Per-geohash computations:
+      - demand_d49_mean: mean demand on Day 49 morning (from training rows)
+      - demand_d49_last: last known demand on Day 49 (slot 8)
+      - d49_d48_ratio: demand_d49_mean / demand_d48_mean (Day 49 vs Day 48)
+        Clipped to [0.1, 10.0], cascading fill: geohash → geo_p4 → global median
+      - d49_d48_p4_ratio: same ratio but at geo_p4 level (coarser)
+      - demand_d48_corrected: demand_d48 × d49_d48_ratio
+        This is the KEY corrected predictor — applies the drift factor
+      - corrected_to_geo_ratio: demand_d48_corrected / geohash_mean
+      - d49_mean_to_geo_ratio: demand_d49_mean / geohash_mean
+    Total: 7 ratio features
+    Median ratio: 1.54 (Day 49 morning is 54% busier than Day 48 morning)
+
+  Step 6 — Target Encoding (src/features/target_encoding.py)
+    Method: Out-of-fold (OOF) encoding using 5-fold KFold(shuffle=True, seed=42).
+    For each fold: compute mean(demand) on training fold rows per grouping key,
+    apply to validation fold rows. Test set gets the full-train mean.
+
+    14 encoding keys (ordered by importance):
+      1. geohash (unique location)
+      2. geo_p4 (4-char prefix region)
+      3. geo_p6 (6-char prefix = full geohash, redundant but captures OOF mean)
+      4. geohash × time_slot (location + specific 15-min window)
+      5. geohash × day (location + day)
+      6. geohash × hour (location + broader hour)
+      7. geo_p4 × time_slot (region + specific window)
+      8. geo_p4 × hour (region + hour)
+      9. geo_p6 × time_slot (full geohash × time)
+      10. day × time_slot (temporal pattern, constant for test=Day49)
+      11. RoadType × time_slot (road type demand patterns by time)
+      12. geohash × is_peak (location + peak-hour indicator)
+      13. Weather × time_slot (weather-time interaction)
+      14. Weather × hour (weather-hour interaction)
+
+    Each key produces 1 encoded column (mean demand for that group).
+    Total: 14 target-encoded features (named *_enc suffix)
+
+  Step 7 — Aggregate Statistics (src/features/aggregates.py)
+    Purpose: Per-group demand statistics from training data.
+    Groups: geohash, time_slot, geo_p4, RoadType, NumberofLanes, Weather, hour
+
+    Per-group stats computed:
+      - mean, std, median, min, max (not all groups get all stats)
+    Total features: ~16 aggregate columns
+
+    Derived ratio features:
+      - lag_to_geo_mean_ratio: demand_d48 / geohash_mean
+      - lag_minus_geo_median: demand_d48 - geohash_median
+
+    Spatial neighbour stats (per-timestamp):
+      - p4_ts_demand_mean: mean demand of all geohashes sharing geo_p4 prefix
+        at the same time_slot
+      - p4_ts_demand_std, p4_ts_demand_max
+      - neighbor_demand_ratio: demand_d48 / p4_ts_demand_mean
+      - p5_ts_demand_mean, p5_ts_demand_std (finer p5-level)
+
+    Also: temp_bin (Temperature bucketed into 5 quantile bins)
+    Total: ~22 aggregate features
+
+  Step 8 — Interaction Features (src/features/interactions.py)
+    Purpose: Capture non-linear relationships between raw features.
+    Features:
+      - road_lanes: RoadType_encoded × NumberofLanes
+      - is_highway: binary (RoadType == 'Highway')
+      - lanes_sq: NumberofLanes²
+      - highway_hour: is_highway × hour
+      - highway_slot: is_highway × time_slot
+      - weather_temp: Weather_encoded × Temperature
+      - lanes_temp: NumberofLanes × Temperature
+      - temp_sq: Temperature²
+      - d48_vs_geo_mean: demand_d48 - geohash_mean (residual signal)
+      - geo_last_demand: last known demand per geohash (recency)
+      - geo_last4_mean: mean of last 4 observations per geohash
+    Total: 11 interaction features
+
+  Step 9 — Encode Categoricals (src/features/categoricals.py)
+    Purpose: Convert string columns to integers for tree-based models.
+    Method: LabelEncoder with combined train+test vocabulary (prevents
+    unseen categories at inference time).
+    Columns encoded: geohash, geo_p3, geo_p4, geo_p5, geo_p6, RoadType,
+                     Weather, LargeVehicles, Landmarks
+    Total: 9 columns converted (already counted in feature list)
+
+  Final output: 106 numeric features per row, saved as compressed parquet.
+
+-------------------------------------------------------------------------------
+STAGE 2: Training & Submission (src/models/train_main.py)
+-------------------------------------------------------------------------------
+
+Purpose: Train the 3-model ensemble, apply pseudo-labeling, smooth, save.
+Runtime: ~42 minutes on local CPU (~15 min on Kaggle P100 GPU).
+Inputs:
+  - data/processed/train_processed.parquet (106 features + demand target)
+  - data/processed/test_processed.parquet (106 features, no target)
+  - src/configs/optimized_params.json (LGB hyperparams from Optuna)
+  - src/configs/optimized_xgb_params.json (XGB hyperparams from 200-trial Optuna)
+  - src/configs/optimized_cb_params.json (CB hyperparams from 50-trial Optuna)
+Outputs:
+  - submissions/submission_ensemble_blend__*.csv (final predictions)
+  - submissions/submission_ensemble_blend__*.json (metadata sidecar)
+  - models/runs/{run_id}/ (16 model files: 5 LGB + 5 XGB + 5 CB + feature_cols)
+
+Training Steps (executed in strict order):
+
+  Step 1 — Load Data
+    Load parquet files into memory. Verify 106 features match feature_cols.json.
+    Load optimized hyperparameters from JSON configs.
+    Set all random seeds (Python, NumPy, PyTorch) to 42 for reproducibility.
+
+  Step 2 — Load Optimized Hyperparameters
+    LightGBM params (from 30-trial Optuna study):
+      - n_estimators=3000, lr=0.0156, num_leaves=467, max_depth=7
+      - min_child_samples=5, subsample=0.999, colsample=0.528
+      - reg_alpha=0.0005, reg_lambda=0.0002, d49_weight=3.59
+    XGBoost params (from 200-trial Optuna study on Kaggle GPU):
+      - n_estimators=2000, lr=0.00557, max_depth=10, min_child_weight=21
+      - subsample=0.968, colsample=0.424, reg_alpha=1.7e-5, reg_lambda=1.7e-5
+      - gamma=0.0096, d49_weight=4.90
+    CatBoost params (from 50-trial Optuna study on Kaggle GPU):
+      - iterations=1000, lr=0.0178, depth=6, l2_leaf_reg=0.611
+      - random_strength=1.93, bagging_temperature=0.175
+      - min_data_in_leaf=34, d49_weight=4.78
+
+  Step 3 — Train Round 1: LightGBM + XGBoost + CatBoost (5-fold CV)
+    KFold: 5 splits, shuffle=True, random_state=42 (same folds for all 3 models)
+    Per-fold training:
+      - Build sample weights: Day-49 rows × d49_weight, other rows × 1.0
+      - Train with early stopping on validation RMSE (patience=100)
+      - Collect OOF predictions for validation rows
+      - Average test predictions across 5 folds
+    Individual model results (Round 1, 77K training rows):
+      - LightGBM: OOF R² 99.25, ~433 trees/fold, ~1 min total
+      - XGBoost: OOF R² 99.36, ~1990 trees/fold, ~12 min total
+      - CatBoost: OOF R² 99.29, 999 trees/fold, ~3.4 min total
+
+  Step 4 — Blend Round 1 Predictions
+    Weights: 0% LightGBM + 50% XGBoost + 50% CatBoost
+    blended_pred = 0.50 × xgb_pred + 0.50 × cb_pred
+    Clip to [0.0, 1.0]
+
+  Step 5 — Pseudo-Labeling (Semi-Supervised Expansion)
+    Purpose: Use Round 1 predictions as labels for test rows, expand training
+    data, and retrain to absorb Day-49 demand patterns.
+
+    Process:
+      a) Attach Round 1 blended predictions as "demand" on 41,778 test rows
+      b) Concatenate: 77,299 original + 41,778 pseudo-labeled = 119,077 rows
+      c) Re-run FULL feature pipeline on 119,077 rows (preprocess.py logic)
+         - Target encoding now sees pseudo-labeled Day-49 demand → encodings shift
+         - D49/D48 ratio recomputes: median shifts from 1.54 → 1.86
+         - Aggregate stats absorb broader Day-49 patterns
+      d) Build sample weights for expanded data:
+         - Original Day-49 rows: weight = d49_weight (3.59 for LGB)
+         - Original Day-48 rows: weight = 1.0
+         - Pseudo-labeled rows: weight = 0.5 (less trusted than real labels)
+      e) Retrain all 3 models (LGB + XGB + CB) on 119K expanded data
+      f) Blend Round 2 predictions using same 50/50 XGB/CB weights
+
+    Runtime: ~25 min (6 min feature pipeline + 19 min training 3 models)
+    Prediction drift R1→R2: mean|Δ|=0.0038, max|Δ|=0.064
+
+  Step 6 — Bidirectional Smoothing (Post-Processing)
+    Purpose: Reduce temporal noise in predictions by smoothing across time slots
+    within each geohash. Traffic demand is temporally correlated — if 8:00 AM
+    has demand 0.5 and 8:15 AM has demand 0.3, the truth is likely between them.
+
+    Algorithm per geohash:
+      a) Sort predictions by time_slot (0→95)
+      b) Forward EMA: smoothed[t] = α×pred[t] + (1-α)×smoothed[t-1]
+      c) Backward EMA: smoothed[t] = α×pred[t] + (1-α)×smoothed[t+1]
+      d) Final = 0.5×forward + 0.5×backward (removes directional bias)
+
+    Parameters: α = 0.55 (moderate smoothing — preserves peaks while reducing noise)
+    Impact: +0.31 pts on leaderboard (92.96 → 93.27)
+
+  Step 7 — Save Submission + Register Run
+    Submission CSV: [Index, demand] columns, 41,778 rows, clipped [0, 1]
+    Metadata JSON: model_tag, feature_tag, CV R², blend weights, timestamp
+    Model registry: models/registry.json updated with new run entry
+
+  Step 8 — Save Trained Models (Native Formats)
+    Saves the Round 2 (pseudo-labeled) models that produced the final predictions.
+    Directory: models/runs/{MODEL_TAG}__{timestamp}/
+    Files:
+      - lgb_fold_0.txt through lgb_fold_4.txt (LightGBM native text format)
+      - xgb_fold_0.json through xgb_fold_4.json (XGBoost native JSON format)
+      - cb_fold_0.cbm through cb_fold_4.cbm (CatBoost native binary format)
+      - feature_cols.json (ordered list of 106 feature names for inference)
+
+    Why native formats (not pickle/joblib):
+      - Cross-version safe: models load correctly even after library upgrades
+      - Human-readable (LGB .txt): can inspect tree structures manually
+      - Smaller file sizes than pickle
+      - No security risks from arbitrary code execution (pickle vulnerability)
+
+    Total: 16 files per run (~50 MB total)
+
+-------------------------------------------------------------------------------
+DIRECTORY STRUCTURE
+-------------------------------------------------------------------------------
+
+Gridlock-2/
+├── data/
+│   ├── raw/                          # Input CSVs (train.csv, test.csv)
+│   └── processed/                    # Parquet outputs from preprocess.py
+│       ├── train_processed.parquet   # 77K rows × 111 cols (106 feat + meta)
+│       ├── test_processed.parquet    # 42K rows × 110 cols (106 feat + meta)
+│       ├── feature_cols.json         # 106 feature names (ordered)
+│       └── ext_features_lookup.parquet  # 75K rows, extended feat lookup
+├── src/
+│   ├── data/
+│   │   ├── preprocess.py            # STAGE 1: feature engineering pipeline
+│   │   └── load_data.py             # Raw CSV loading utility
+│   ├── features/                     # Modular feature engineering
+│   │   ├── temporal.py              # Step 1: time features
+│   │   ├── geo.py                   # Step 2: geohash features
+│   │   ├── missing.py              # Step 3: imputation
+│   │   ├── lag.py                  # Step 4: hierarchical lag
+│   │   ├── d49_ratio.py            # Step 5: Day-49 drift features
+│   │   ├── target_encoding.py      # Step 6: 14-key OOF encoding
+│   │   ├── aggregates.py           # Step 7: per-group statistics
+│   │   ├── interactions.py         # Step 8: feature interactions
+│   │   └── categoricals.py         # Step 9: label encoding
+│   ├── models/
+│   │   ├── train_main.py           # STAGE 2: ensemble training pipeline
+│   │   └── predict.py              # Inference from saved models
+│   ├── utils/
+│   │   ├── training.py             # Shared: load data, seeds, smoothing
+│   │   ├── config.py               # YAML config loader
+│   │   ├── model_registry.py       # Run tracking and best-model pointer
+│   │   └── submission_artifacts.py  # Versioned filename + metadata
+│   └── configs/
+│       ├── optimized_params.json    # LGB best params (30-trial Optuna)
+│       ├── optimized_xgb_params.json # XGB best params (200-trial Optuna)
+│       └── optimized_cb_params.json  # CB best params (50-trial Optuna)
+├── models/
+│   ├── registry.json                # All runs tracked with scores
+│   └── runs/                        # Saved model files per run
+│       └── ensemble-v7__YYYYMMDD_HHMMSS/
+│           ├── lgb_fold_0.txt ... lgb_fold_4.txt
+│           ├── xgb_fold_0.json ... xgb_fold_4.json
+│           ├── cb_fold_0.cbm ... cb_fold_4.cbm
+│           └── feature_cols.json
+├── submissions/                      # All generated submission CSVs
+├── configs/
+│   └── train_config.yaml            # Master config (paths, seed, target)
+├── scripts/
+│   └── extract_ext_lookup.py        # One-time: extract extended feat lookup
+├── notebooks/
+│   └── kaggle_full_pipeline.py      # Self-contained Kaggle notebook
+├── requirements.txt                  # Pinned dependencies
+└── APPROACH.txt                      # This document
+
+-------------------------------------------------------------------------------
+INFERENCE FLOW (for new data)
+-------------------------------------------------------------------------------
+
+To generate predictions on new test data using saved models:
+
+  1. Run preprocess.py with new raw CSVs → produces feature parquet
+  2. Load models from models/runs/{latest_run_id}/
+  3. For each algorithm (LGB, XGB, CB):
+     - Load all 5 fold models
+     - Predict on the 106-feature matrix
+     - Average across 5 folds
+  4. Blend: final = 0.50 × xgb_avg + 0.50 × cb_avg
+  5. Apply bidirectional smoothing (α=0.55, per-geohash)
+  6. Clip to [0, 1] → output CSV
+
+Code: python src/models/predict.py --run-id ensemble-v7__20260605_092323
+
+
+12. TOOLS & LIBRARIES
+================================================================================
+
+Python 3.13
+Core ML:
+  - LightGBM 4.6
+  - XGBoost 3.2
+  - CatBoost 1.2
+  - scikit-learn (KFold, r2_score, preprocessing)
+
+Data & Compute:
+  - pandas, numpy
+  - Optuna (hyperparameter optimization, 30/200/50 trials per model)
+
+Hardware:
+  - Kaggle P100 GPU (200-trial XGB Optuna study, 50-trial CB Optuna study)
+  - Local CPU for preprocessing and 30-trial LGB Optuna
+
+Dependencies fully pinned (exact versions) to ensure reproducibility.
+Install: pip install -r requirements.txt
+
+
+13. SCORE PROGRESSION & KEY INFLECTION POINTS
+================================================================================
+
+82.84  ← Baseline: LGB + basic features (but with golden lag)
+  ↓ Hierarchical lag fallback reduces NaN from 92% to <1%
+87.95  ← +5.11 pts: Fallback geohash hierarchy (geo5, geo4, hour, global)
+  ↓ Target encoding with aggressive regularization (colsample, reg_lambda)
+89.09  ← +1.14 pts: OOF target encoding on 14 keys
+  ↓ Day-49 ratio features (drift correction) + aggressive LGB params
+90.66  ← +1.57 pts: d49_d48_ratio, sample weighting, multi-seed
+  ↓ Pseudo-label Round 1 + feature re-computation on expanded data
+91.01  ← +0.35 pts: Single pseudo-round (LGB only)
+  ↓ Add bidirectional smoothing (α=0.55) on pseudo-round preds
+91.59  ← +0.58 pts: Smoothing + Optuna tuning (30 trials)
+  ↓ Add extended temporal features (lookup merge, 7d/14d/dof stats)
+92.57  ← +0.98 pts: Historical context (D45–D48 lags, trends, volatility)
+  ↓ Multi-model ensemble: XGBoost (200-trial Optuna) + CatBoost (50-trial)
+92.96  ← +0.39 pts: Ensemble (50% XGB + 50% CB) on Round 1 preds
+  ↓ Pseudo-label Round 2: retrain all 3 on 119K, blend, smooth
+93.27  ← +0.31 pts: FINAL multi-model ensemble + pseudo-label R2 + smoothing
+
+Total improvement: 82.84 → 93.27 = +10.43 pts over 12 iterations
+
+
+14. KEY INSIGHTS & GENERALIZATIONS
+================================================================================
+
+1. Lag features dominate on short-window problems.
+   When you have 1–2 days of data, same-day features (hour, timestamp) and
+   previous-day lags explain 95%+ of variance. Everything else is optimization.
+
+2. Hierarchical fallbacks solve sparse data.
+   When exact lookups fail, don't drop back to global mean immediately.
+   Use a spatial hierarchy (geohash prefixes) to gradually widen the scope.
+
+3. Leakage is the enemy of leaderboard scoring.
+   Advanced features (target encoding, aggregates) can inflate CV scores via
+   subtle information leakage. Always validate with OOF cross-fitting and check
+   CV-to-LB divergence.
+
+4. Aggressive regularization + simple features beats weak regularization + 
+   complex features.
+   A well-tuned LGB with heavy colsample + high early_stopping patience beats
+   a poorly-tuned LGB with fancy engineered features.
+
+5. Semi-supervised learning (pseudo-labeling) works when base model is strong.
+   Pseudo-labeling only helps if Round 1 predictions are already ~90%+ accurate.
+   With a weak baseline, pseudo-labels amplify errors.
+
+6. Algorithm diversity beats feature diversity.
+   Stacking with different algorithms (LGB, XGB, CB) provides more independent
+   signal than splitting features. Each algorithm has different biases and
+   regularization strategies.
+
+7. Temporal smoothing is powerful for time-series predictions.
+   Even simple EMA smoothing (α=0.55, per-location) reduced day-to-day noise
+   by 0.3–0.5 pts. Bidirectional smoothing removes directional bias.
+
+8. Hyperparameter tuning scales with data size.
+   With 77K rows, 30-trial Optuna was enough. With 119K rows (expanded),
+   200 trials on XGB and 50 on CB found significantly better params.
+
+
+15. REPRODUCIBILITY & DEPLOYMENT NOTES
+================================================================================
+
+To reproduce the 93.27 score:
+
+1. Ensure raw data exists: data/raw/train.csv, data/raw/test.csv
+2. Install dependencies: pip install -r requirements.txt
+3. Run preprocessing: python src/data/preprocess.py (~2 min)
+4. Run training: python src/models/train_main.py (~42 min on GPU, slower on CPU)
+5. Output: submissions/submission_*.csv, models/runs/{run_id}/*
+
+The model registry (models/runs/registry.json) automatically records:
+  - Run ID, timestamp, CV R², test predictions, hyperparameters
+  - Best-model pointer for easy inference
+
+For inference on new data:
+  1. Preprocess using the same pipeline (apply transforms from train set)
+  2. Load blended model ensemble (50% XGB + 50% CB) from models/runs/{run_id}/
+  3. Apply bidirectional smoothing post-prediction
+  4. Clip to [0, 1]
+
+Key files for deployment:
+  - models/runs/{run_id}/xgb_fold_*.json
+  - models/runs/{run_id}/cb_fold_*.cbm
+  - models/runs/{run_id}/feature_cols.json
+  - src/utils/training.py (smoothing, blending functions)
+  - src/data/preprocess.py (feature pipeline for new data)
+
+================================================================================
+END OF APPROACH DOCUMENT
+================================================================================

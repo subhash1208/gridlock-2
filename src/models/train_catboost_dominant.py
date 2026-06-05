@@ -513,7 +513,7 @@ def optimise_ensemble_weights(
         oof_cb: CatBoost OOF predictions.
         oof_lgb: LightGBM OOF predictions.
         oof_xgb: XGBoost OOF predictions.
-        y_true: Ground-truth training targets.
+        y_true: Actual training targets.
         n_trials: Number of Optuna trials.
 
     Returns:

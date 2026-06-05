@@ -76,49 +76,63 @@ def add_lag_features(
     ts_med = day48.groupby("timestamp")["demand_d48"].median()
     global_med = float(day48["demand_d48"].median())
 
-    for df in [train, test]:
+    # Vectorised (geo_p4, timestamp) fill via merge — replaces O(n) apply
+    geo_p4_ts_df = geo_p4_ts_med.reset_index()
+    geo_p4_ts_df.columns = pd.Index(["geo_p4", "timestamp", "_fill_val"])
+
+    def _hierarchical_fill(df: pd.DataFrame) -> pd.DataFrame:
+        """Fill demand_d48 NaNs using geohash → (geo_p4, timestamp) → timestamp → global."""
         df["demand_d48"] = df["demand_d48"].fillna(df["geohash"].map(geo_median))
-        mask = df["demand_d48"].isna()
-        if mask.any():
-            df.loc[mask, "demand_d48"] = df.loc[mask].apply(
-                lambda r: geo_p4_ts_med.get(
-                    (str(r["geohash"])[:4], r["timestamp"]), np.nan
-                ),
-                axis=1,
+        if df["demand_d48"].isna().any():
+            df["_geo_p4_lag"] = df["geohash"].astype(str).str[:4]
+            # Rename lookup columns to avoid collision with existing geo_p4
+            lkp = geo_p4_ts_df.rename(columns={"geo_p4": "_geo_p4_lag"})
+            df = df.merge(
+                lkp,
+                on=["_geo_p4_lag", "timestamp"],
+                how="left",
             )
+            fill_mask = df["demand_d48"].isna()
+            df.loc[fill_mask, "demand_d48"] = df.loc[fill_mask, "_fill_val"]
+            df = df.drop(columns=["_fill_val", "_geo_p4_lag"])
         df["demand_d48"] = df["demand_d48"].fillna(df["timestamp"].map(ts_med))
         df["demand_d48"] = df["demand_d48"].fillna(global_med)
+        return df
+
+    train = _hierarchical_fill(train)
+    test = _hierarchical_fill(test)
 
     # Neighbour lags: look up Day 48 at time_slot ± offset
-    lag_map = day48.set_index(["geohash", "time_slot"])["demand_d48"]
+    # Vectorised via MultiIndex.reindex — replaces O(n) apply per offset
+    lag_series = day48.set_index(["geohash", "time_slot"])["demand_d48"]
 
     for offset in [-1, 1, -4, 4]:
         col = f"demand_d48_t{offset:+d}"
         for df in [train, test]:
-            df[col] = df.apply(
-                lambda r, _off=offset: lag_map.get(
-                    (r["geohash"], r["time_slot"] + _off), np.nan
-                ),
-                axis=1,
+            keys = pd.MultiIndex.from_arrays(
+                [df["geohash"].values, (df["time_slot"] + offset).values]
             )
+            df[col] = lag_series.reindex(keys).values
             df[col] = df[col].fillna(df["demand_d48"])
 
     # Rolling 3-slot centred mean on Day 48
+    # Vectorised via MultiIndex.reindex — replaces O(n) apply
     d48_roll = day48.sort_values(["geohash", "time_slot"]).copy()
     d48_roll["demand_d48_roll3"] = d48_roll.groupby("geohash")[
         "demand_d48"
     ].transform(lambda x: x.rolling(3, center=True, min_periods=1).mean())
-    roll_map = d48_roll.set_index(["geohash", "time_slot"])["demand_d48_roll3"]
+    roll_map_series = d48_roll.set_index(["geohash", "time_slot"])["demand_d48_roll3"]
 
     for df in [train, test]:
-        df["demand_d48_roll3"] = df.apply(
-            lambda r: roll_map.get((r["geohash"], r["time_slot"]), np.nan),
-            axis=1,
+        keys = pd.MultiIndex.from_arrays(
+            [df["geohash"].values, df["time_slot"].values]
         )
+        df["demand_d48_roll3"] = roll_map_series.reindex(keys).values
         df["demand_d48_roll3"] = df["demand_d48_roll3"].fillna(df["demand_d48"])
 
     # Previous slot within Day 48
-    prev_map = (
+    # Vectorised via MultiIndex.reindex — replaces O(n) apply
+    prev_map_series = (
         d48_roll.assign(
             demand_prev_slot=lambda d: d.groupby("geohash")["demand_d48"].shift(1)
         )
@@ -126,10 +140,10 @@ def add_lag_features(
     )
 
     for df in [train, test]:
-        df["demand_prev_slot"] = df.apply(
-            lambda r: prev_map.get((r["geohash"], r["time_slot"]), np.nan),
-            axis=1,
+        keys = pd.MultiIndex.from_arrays(
+            [df["geohash"].values, df["time_slot"].values]
         )
+        df["demand_prev_slot"] = prev_map_series.reindex(keys).values
         df["demand_prev_slot"] = df["demand_prev_slot"].fillna(df["demand_d48"])
 
     logger.info(
