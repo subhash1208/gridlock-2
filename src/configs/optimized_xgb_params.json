@@ -1,0 +1,23 @@
+{
+    "best_score": 92.7928082671923,
+    "best_params": {
+        "n_estimators": 2000,
+        "learning_rate": 0.0055746885592584524,
+        "max_depth": 10,
+        "min_child_weight": 21,
+        "subsample": 0.9680684287313146,
+        "colsample_bytree": 0.42353973405813733,
+        "reg_alpha": 1.7017168000913277e-05,
+        "reg_lambda": 1.7362080325367415e-05,
+        "gamma": 0.009603750349600766
+    },
+    "use_tweedie": false,
+    "tweedie_variance_power": null,
+    "d49_sample_weight": 4.903870721137964,
+    "n_trials_configured": 200,
+    "n_trials_completed": 120,
+    "n_trials_pruned": 80,
+    "study_name": "gridlock-xgb-optuna",
+    "timestamp": "2026-06-04T05:29:53",
+    "feature_count": 106
+}

@@ -4,7 +4,7 @@ Takes an existing submission CSV and applies per-geohash correction factors
 derived from Day-49 training data.  The model already uses the D49/D48 ratio
 as a feature, but residual per-geohash bias can remain.  This script
 quantifies that bias by re-running inference on Day-49 training rows (where
-we know the ground truth) and computing actual / predicted ratios.
+we know the actual demand) and computing actual / predicted ratios.
 
 Algorithm
 ---------

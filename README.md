@@ -87,8 +87,8 @@ copy .env.example .env        # Windows
 # Run EDA notebook
 jupyter notebook notebooks/
 
-# Train a model (once src/ is populated)
-python src/models/train.py --config configs/train_config.yaml
+# Train the primary model pipeline
+python src/models/train_main.py --config configs/train_config.yaml
 
 # Generate submission
 python src/models/predict.py --config configs/train_config.yaml
