@@ -1,0 +1,19 @@
+{
+    "best_score": 90.959,
+    "best_params": {
+        "n_estimators": 3000,
+        "learning_rate": 0.015569860192612058,
+        "num_leaves": 467,
+        "max_depth": 7,
+        "min_child_samples": 5,
+        "subsample": 0.9992734330150226,
+        "colsample_bytree": 0.5281001278305385,
+        "reg_alpha": 0.0004810353285734549,
+        "reg_lambda": 0.00020166231437946416,
+        "min_split_gain": 0.01847318492005682
+    },
+    "d49_sample_weight": 3.5861440481562723,
+    "n_trials": 30,
+    "study_name": "gridlock-lgbm-optuna",
+    "timestamp": "2026-06-01T15:13:28"
+}
