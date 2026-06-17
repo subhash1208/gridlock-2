@@ -1,0 +1,14 @@
+{
+  "csv_path": "D:\\Projects\\Flipkar-gridlock2\\Gridlock-2\\submissions\\submission_multiseed_v3__lgbm-v3-multiseed__d49-ratio-5seeds__cv-98p4924__20260529_101850.csv",
+  "model": "lgbm-v3-multiseed",
+  "model_name": "LightGBM-MultiSeed-v3",
+  "feature_tag": "d49-ratio-5seeds",
+  "cv_r2": 0.984923735286408,
+  "competition_score_hint": 98.4923735286408,
+  "seed": 42,
+  "n_folds": 5,
+  "target": "demand",
+  "metric": "r2_score",
+  "row_count": 41778,
+  "created_at": "2026-05-29T10:18:50"
+}

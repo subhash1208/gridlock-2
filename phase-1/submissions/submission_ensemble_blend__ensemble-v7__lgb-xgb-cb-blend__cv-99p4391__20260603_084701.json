@@ -1,0 +1,20 @@
+{
+  "csv_path": "D:\\Projects\\Flipkar-gridlock2\\Gridlock-2\\submissions\\submission_ensemble_blend__ensemble-v7__lgb-xgb-cb-blend__cv-99p4391__20260603_084701.csv",
+  "model": "ensemble-v7",
+  "model_name": "LGB+XGB+CatBoost-Blend",
+  "feature_tag": "lgb-xgb-cb-blend",
+  "cv_r2": 0.9943905197165372,
+  "competition_score_hint": 99.43905197165373,
+  "seed": 42,
+  "n_folds": 5,
+  "target": "demand",
+  "metric": "r2_score",
+  "row_count": 41778,
+  "created_at": "2026-06-03T08:47:02",
+  "blend_weights": {
+    "lgb": 0.0,
+    "xgb": 0.75,
+    "cb": 0.25
+  },
+  "gt_blend_score": 92.6653
+}

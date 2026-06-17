@@ -1,0 +1,13 @@
+{
+  "csv_path": "D:\\Projects\\Flipkar-gridlock2\\Gridlock-2\\submissions\\submission_main__lgbm-v2__hierarchical-lag-49feat__cv-96p2311__20260528_210312.csv",
+  "model": "lgbm-v2",
+  "feature_tag": "hierarchical-lag-49feat",
+  "cv_r2": 0.9623107921689679,
+  "competition_score_hint": 96.23107921689679,
+  "seed": 42,
+  "n_folds": 5,
+  "target": "demand",
+  "metric": "r2_score",
+  "row_count": 41778,
+  "created_at": "2026-05-28T21:03:12"
+}

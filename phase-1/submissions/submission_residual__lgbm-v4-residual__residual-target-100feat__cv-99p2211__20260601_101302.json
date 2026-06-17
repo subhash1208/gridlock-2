@@ -1,0 +1,14 @@
+{
+  "csv_path": "D:\\Projects\\Flipkar-gridlock2\\Gridlock-2\\submissions\\submission_residual__lgbm-v4-residual__residual-target-100feat__cv-99p2211__20260601_101302.csv",
+  "model": "lgbm-v4-residual",
+  "model_name": "LightGBM-Residual",
+  "feature_tag": "residual-target-100feat",
+  "cv_r2": 0.9922111297991585,
+  "competition_score_hint": 99.22111297991584,
+  "seed": 42,
+  "n_folds": 5,
+  "target": "demand",
+  "metric": "r2_score",
+  "row_count": 41778,
+  "created_at": "2026-06-01T10:13:02"
+}

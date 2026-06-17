@@ -1,0 +1,13 @@
+{
+  "csv_path": "D:\\Projects\\Flipkar-gridlock2\\Gridlock-2\\submissions\\submission_gridsense_style__gridsense-style__lag-plus-9te__cv-95p7174__20260528_200118.csv",
+  "model": "gridsense-style",
+  "feature_tag": "lag-plus-9te",
+  "cv_r2": 0.9571741279169942,
+  "competition_score_hint": 95.71741279169942,
+  "seed": 42,
+  "n_folds": 5,
+  "target": "demand",
+  "metric": "r2_score",
+  "row_count": 41778,
+  "created_at": "2026-05-28T20:01:18"
+}

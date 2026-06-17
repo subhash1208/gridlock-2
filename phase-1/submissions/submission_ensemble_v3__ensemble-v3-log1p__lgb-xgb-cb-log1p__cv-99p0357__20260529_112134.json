@@ -1,0 +1,14 @@
+{
+  "csv_path": "D:\\Projects\\Flipkar-gridlock2\\Gridlock-2\\submissions\\submission_ensemble_v3__ensemble-v3-log1p__lgb-xgb-cb-log1p__cv-99p0357__20260529_112134.csv",
+  "model": "ensemble-v3-log1p",
+  "model_name": "LightGBM+XGBoost+CatBoost-Ensemble-log1p",
+  "feature_tag": "lgb-xgb-cb-log1p",
+  "cv_r2": 0.9903572992687603,
+  "competition_score_hint": 99.03572992687603,
+  "seed": 42,
+  "n_folds": 5,
+  "target": "demand",
+  "metric": "r2_score",
+  "row_count": 41778,
+  "created_at": "2026-05-29T11:21:35"
+}
