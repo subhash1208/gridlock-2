@@ -1,0 +1,14 @@
+{
+  "csv_path": "D:\\Projects\\Flipkar-gridlock2\\Gridlock-2\\submissions\\submission_iterative_pseudo__lgbm-v7-iterative-pseudo__4-round-pseudo__cv-98p8760__20260601_213951.csv",
+  "model": "lgbm-v7-iterative-pseudo",
+  "model_name": "LightGBM-v7-IterativePseudo",
+  "feature_tag": "4-round-pseudo",
+  "cv_r2": 0.9887601947733679,
+  "competition_score_hint": 98.87601947733678,
+  "seed": 42,
+  "n_folds": 5,
+  "target": "demand",
+  "metric": "r2_score",
+  "row_count": 41778,
+  "created_at": "2026-06-01T21:39:51"
+}

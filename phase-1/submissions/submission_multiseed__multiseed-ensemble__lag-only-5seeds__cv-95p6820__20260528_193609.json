@@ -1,0 +1,13 @@
+{
+  "csv_path": "D:\\Projects\\Flipkar-gridlock2\\Gridlock-2\\submissions\\submission_multiseed__multiseed-ensemble__lag-only-5seeds__cv-95p6820__20260528_193609.csv",
+  "model": "multiseed-ensemble",
+  "feature_tag": "lag-only-5seeds",
+  "cv_r2": 0.9568195605926606,
+  "competition_score_hint": 95.68195605926606,
+  "seed": 42,
+  "n_folds": 5,
+  "target": "demand",
+  "metric": "r2_score",
+  "row_count": 41778,
+  "created_at": "2026-05-28T19:36:09"
+}

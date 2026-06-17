@@ -1,0 +1,13 @@
+{
+  "csv_path": "D:\\Projects\\Flipkar-gridlock2\\Gridlock-2\\submissions\\submission_ensemble__ensemble__lag-only__cv-95p5503__20260528_180035.csv",
+  "model": "ensemble",
+  "feature_tag": "lag-only",
+  "cv_r2": 0.955502754647205,
+  "competition_score_hint": 95.5502754647205,
+  "seed": 42,
+  "n_folds": 5,
+  "target": "demand",
+  "metric": "r2_score",
+  "row_count": 41778,
+  "created_at": "2026-05-28T18:00:35"
+}

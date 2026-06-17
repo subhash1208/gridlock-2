@@ -1,0 +1,14 @@
+{
+  "csv_path": "D:\\Projects\\Flipkar-gridlock2\\Gridlock-2\\submissions\\submission_main__lgbm-v3__d49-ratio-neighbor-lags-interactions__cv-98p4755__20260529_200055.csv",
+  "model": "lgbm-v3",
+  "model_name": "LightGBM",
+  "feature_tag": "d49-ratio-neighbor-lags-interactions",
+  "cv_r2": 0.984754546427107,
+  "competition_score_hint": 98.4754546427107,
+  "seed": 42,
+  "n_folds": 5,
+  "target": "demand",
+  "metric": "r2_score",
+  "row_count": 41778,
+  "created_at": "2026-05-29T20:00:55"
+}

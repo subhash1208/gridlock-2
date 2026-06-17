@@ -1,0 +1,13 @@
+{
+  "csv_path": "D:\\Projects\\Flipkar-gridlock2\\Gridlock-2\\submissions\\submission_exp004a_hierarchical_lag_only__calibrated__global-scale-k1p02__cv-na__20260528_192243.csv",
+  "model": "calibrated",
+  "feature_tag": "global-scale-k1p02",
+  "cv_r2": null,
+  "competition_score_hint": null,
+  "seed": 42,
+  "n_folds": 5,
+  "target": "demand",
+  "metric": "r2_score",
+  "row_count": 41778,
+  "created_at": "2026-05-28T19:22:43"
+}

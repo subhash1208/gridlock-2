@@ -1,0 +1,14 @@
+{
+  "csv_path": "D:\\Projects\\Flipkar-gridlock2\\Gridlock-2\\submissions\\submission_main__lgbm-v3__v4-100feat__cv-99p3707__20260601_101804.csv",
+  "model": "lgbm-v3",
+  "model_name": "LightGBM",
+  "feature_tag": "v4-100feat",
+  "cv_r2": 0.9937071534799313,
+  "competition_score_hint": 99.37071534799313,
+  "seed": 42,
+  "n_folds": 5,
+  "target": "demand",
+  "metric": "r2_score",
+  "row_count": 41778,
+  "created_at": "2026-06-01T10:18:04"
+}

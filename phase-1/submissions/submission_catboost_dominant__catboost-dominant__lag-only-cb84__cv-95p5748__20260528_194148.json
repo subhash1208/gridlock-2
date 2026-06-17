@@ -1,0 +1,13 @@
+{
+  "csv_path": "D:\\Projects\\Flipkar-gridlock2\\Gridlock-2\\submissions\\submission_catboost_dominant__catboost-dominant__lag-only-cb84__cv-95p5748__20260528_194148.csv",
+  "model": "catboost-dominant",
+  "feature_tag": "lag-only-cb84",
+  "cv_r2": 0.9557475715964234,
+  "competition_score_hint": 95.57475715964235,
+  "seed": 42,
+  "n_folds": 5,
+  "target": "demand",
+  "metric": "r2_score",
+  "row_count": 41778,
+  "created_at": "2026-05-28T19:41:48"
+}

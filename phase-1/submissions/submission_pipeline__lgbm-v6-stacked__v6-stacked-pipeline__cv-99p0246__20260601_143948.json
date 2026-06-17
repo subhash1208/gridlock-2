@@ -1,0 +1,14 @@
+{
+  "csv_path": "D:\\Projects\\Flipkar-gridlock2\\Gridlock-2\\submissions\\submission_pipeline__lgbm-v6-stacked__v6-stacked-pipeline__cv-99p0246__20260601_143948.csv",
+  "model": "lgbm-v6-stacked",
+  "model_name": "LightGBM-v6-Stacked",
+  "feature_tag": "v6-stacked-pipeline",
+  "cv_r2": 0.9902457919628286,
+  "competition_score_hint": 99.02457919628286,
+  "seed": 42,
+  "n_folds": 5,
+  "target": "demand",
+  "metric": "r2_score",
+  "row_count": 41778,
+  "created_at": "2026-06-01T14:39:48"
+}
