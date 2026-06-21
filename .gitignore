@@ -50,3 +50,10 @@ logs/
 # Package Modules
 node_modules
 .nextdata/raw/
+
+
+# Frontend build cache
+frontend/.next/
+
+# Raw data (too large for GitHub)
+data/raw/
