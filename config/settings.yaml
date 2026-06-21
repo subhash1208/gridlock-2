@@ -1,0 +1,40 @@
+app:
+  name: "Namma Traffic Lens"
+  version: "1.0.0"
+  debug: false
+
+server:
+  host: "0.0.0.0"
+  port: 8000
+  workers: 4
+
+data:
+  raw_path: "data/raw"
+  processed_path: "data/processed"
+
+pipeline:
+  raw_filename: "violations_raw.csv"
+  output_filename: "violations.parquet"
+
+clustering:
+  hdbscan_min_cluster_size: 5
+  h3_resolution: 9
+  # Use HDBSCAN — handles Bengaluru's 5-10x density variation
+  algorithm: "hdbscan"
+
+alerts:
+  threshold: null  # data-driven zone-specific p95 by default; pass explicit int to override
+  interval_seconds: 900  # 15-minute window
+
+forecast:
+  periods: 4               # weeks ahead
+  confidence_level: 0.95
+  emerging_hotspot_significance: 0.05  # Mann-Kendall p-value cutoff
+
+deployment:
+  top_n_zones: 10
+  rush_hour_weight: 1.5
+
+logging:
+  level: "INFO"
+  format: "json"

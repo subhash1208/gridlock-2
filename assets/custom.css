@@ -1,0 +1,308 @@
+/* ============================================================
+   Bengaluru Traffic Intelligence — Dashboard Dark Theme
+   custom.css  |  Served locally by Dash (serve_locally=True)
+   ============================================================ */
+
+/* ------------------------------------------------------------
+   Root variables
+   ------------------------------------------------------------ */
+:root {
+  --bti-bg:           #0F1117;
+  --bti-paper:        #1A1D27;
+  --bti-surface:      #21263A;
+  --bti-border:       #2D3748;
+  --bti-text:         #E2E8F0;
+  --bti-text-muted:   #94A3B8;
+  --bti-accent:       #4F6EF7;
+  --bti-danger:       #EF4444;
+  --bti-warning:      #F59E0B;
+  --bti-success:      #10B981;
+  --sidebar-width:    260px;
+  --navbar-height:    52px;
+}
+
+/* ------------------------------------------------------------
+   Base / body
+   ------------------------------------------------------------ */
+body {
+  background-color: var(--bti-bg);
+  color: var(--bti-text);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 14px;
+  margin: 0;
+}
+
+/* Override Darkly theme remnants */
+.bg-dark    { background-color: var(--bti-paper) !important; }
+.text-muted { color: var(--bti-text-muted) !important; }
+
+/* ------------------------------------------------------------
+   Navbar
+   ------------------------------------------------------------ */
+.main-navbar {
+  background-color: var(--bti-paper) !important;
+  border-bottom: 1px solid var(--bti-border);
+  height: var(--navbar-height);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+}
+
+.nav-live-indicator {
+  font-size: 0.8rem;
+  color: var(--bti-text-muted) !important;
+  padding: 4px 10px;
+}
+
+/* ------------------------------------------------------------
+   Layout
+   ------------------------------------------------------------ */
+.main-container {
+  padding-top: 12px;
+  min-height: calc(100vh - var(--navbar-height));
+}
+
+.sidebar-col {
+  padding: 0;
+}
+
+.main-content-col {
+  padding: 0 12px;
+}
+
+/* ------------------------------------------------------------
+   Sidebar
+   ------------------------------------------------------------ */
+.sidebar {
+  background-color: var(--bti-paper);
+  border-right: 1px solid var(--bti-border);
+  min-height: calc(100vh - var(--navbar-height));
+  padding: 16px 14px;
+  overflow-y: auto;
+}
+
+.sidebar-title {
+  color: var(--bti-text);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+.sidebar-divider {
+  border-color: var(--bti-border);
+  margin: 10px 0;
+}
+
+.filter-label {
+  color: var(--bti-text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  display: block;
+  margin-bottom: 4px;
+}
+
+.sidebar-stats {
+  margin-top: 8px;
+}
+
+.stats-count {
+  color: var(--bti-text-muted);
+  font-size: 0.75rem;
+}
+
+/* Dropdown dark theme */
+.dropdown-dark .Select-control,
+.dropdown-dark .Select-menu-outer {
+  background-color: var(--bti-surface) !important;
+  color: var(--bti-text) !important;
+  border-color: var(--bti-border) !important;
+}
+
+/* DatePickerRange dark */
+.date-picker-dark .DateInput_input {
+  background-color: var(--bti-surface);
+  color: var(--bti-text);
+  border-bottom: 1px solid var(--bti-border);
+  font-size: 0.78rem;
+}
+
+/* ------------------------------------------------------------
+   Tabs
+   ------------------------------------------------------------ */
+.main-tabs .nav-tabs {
+  border-bottom: 1px solid var(--bti-border);
+  background-color: transparent;
+}
+
+.main-tabs .nav-link {
+  color: var(--bti-text-muted);
+  font-size: 0.8rem;
+  padding: 8px 14px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.main-tabs .nav-link:hover {
+  color: var(--bti-text);
+  border-bottom-color: var(--bti-border);
+}
+
+.main-tabs .nav-link.active {
+  color: var(--bti-accent);
+  border-bottom: 2px solid var(--bti-accent);
+  background: transparent;
+}
+
+.tab-content-pad {
+  padding: 14px 0 8px;
+}
+
+/* ------------------------------------------------------------
+   Cards
+   ------------------------------------------------------------ */
+.chart-card {
+  background-color: var(--bti-paper);
+  border: 1px solid var(--bti-border);
+  border-radius: 8px;
+  transition: box-shadow 0.2s;
+}
+
+.chart-card:hover {
+  box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+}
+
+.chart-card .card-header {
+  background-color: var(--bti-surface);
+  border-bottom: 1px solid var(--bti-border);
+  color: var(--bti-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 8px 14px;
+}
+
+/* ------------------------------------------------------------
+   KPI cards
+   ------------------------------------------------------------ */
+.kpi-row {
+  display: flex;
+  gap: 12px;
+}
+
+.kpi-card {
+  background-color: var(--bti-paper);
+  border: 1px solid var(--bti-border);
+  border-radius: 8px;
+  transition: transform 0.15s, box-shadow 0.15s;
+  flex: 1;
+}
+
+.kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+}
+
+.kpi-card-body {
+  padding: 14px 16px 12px;
+}
+
+.kpi-icon-wrap {
+  margin-bottom: 6px;
+}
+
+.kpi-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin-bottom: 2px;
+  line-height: 1.2;
+}
+
+.kpi-label {
+  font-size: 0.72rem;
+  color: var(--bti-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  margin: 0;
+}
+
+/* ------------------------------------------------------------
+   Tables
+   ------------------------------------------------------------ */
+.cluster-table,
+.deployment-table {
+  font-size: 0.78rem;
+  color: var(--bti-text);
+}
+
+.cluster-table th,
+.deployment-table th {
+  color: var(--bti-text-muted);
+  font-weight: 600;
+  border-color: var(--bti-border);
+  padding: 6px 10px;
+}
+
+.cluster-table td,
+.deployment-table td {
+  border-color: var(--bti-border);
+  padding: 5px 10px;
+}
+
+.cluster-table tr:hover td,
+.deployment-table tr:hover td {
+  background-color: var(--bti-surface);
+}
+
+.table-header-cell {
+  color: var(--bti-text-muted);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* ------------------------------------------------------------
+   Simulation bar
+   ------------------------------------------------------------ */
+.simulation-bar {
+  background-color: var(--bti-paper);
+  border-top: 1px solid var(--bti-border);
+  border-radius: 6px;
+  padding: 0;
+  margin-bottom: 8px;
+}
+
+.sim-label {
+  font-size: 0.72rem;
+  color: var(--bti-text-muted);
+}
+
+.sim-hour-value {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--bti-accent);
+  margin-left: 6px;
+}
+
+.sim-progress {
+  width: 100%;
+  background-color: var(--bti-surface);
+  border-radius: 2px;
+}
+
+/* ------------------------------------------------------------
+   Alert container
+   ------------------------------------------------------------ */
+.alert-container {
+  position: fixed;
+  bottom: 70px;
+  right: 16px;
+  z-index: 1050;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-end;
+}

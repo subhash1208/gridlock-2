@@ -1,0 +1,21 @@
+id,latitude,longitude,location,vehicle_number,vehicle_type,violation_type,offence_code,created_datetime,police_station,junction_name,device_id,validation_status
+1,12.9352,77.6245,"100 Ft Road, Indiranagar",KA01AB1234,CAR,"[""WRONG PARKING""]","[112]",2024-01-15 09:30:00+05:30,Indiranagar,100 Ft Junction,DEV001,approved
+2,12.9716,77.5946,"MG Road, Bengaluru",KA02CD5678,MAXI-CAB,"[""NO PARKING""]","[104]",2024-01-15 10:15:00+05:30,Cubbon Park,MG Road Signal,DEV002,approved
+3,12.9279,77.6271,"80 Ft Road, Koramangala",KA03EF9012,CAR,"[""WRONG PARKING"",""NO PARKING""]","[112,104]",2024-01-15 11:00:00+05:30,Koramangala,Forum Mall Junction,DEV003,approved
+4,12.9698,77.7500,"Whitefield Main Road",KA04GH3456,CAR,"[""PARKING NEAR ROAD CROSSING""]","[115]",2024-01-15 14:30:00+05:30,Whitefield,ITPL Junction,DEV004,approved
+5,12.9141,77.6411,"HSR Layout 27th Main",KA05IJ7890,TWO-WHEELER,"[""WRONG PARKING""]","[112]",2024-01-15 16:45:00+05:30,HSR Layout,HSR BDA Complex,DEV005,approved
+6,12.9352,77.6246,"100 Ft Road, Indiranagar",KA06KL2345,CAR,"[""NO PARKING""]","[104]",2024-01-16 08:00:00+05:30,Indiranagar,100 Ft Junction,DEV001,approved
+7,12.9717,77.5948,"MG Road, Bengaluru",KA07MN6789,MAXI-CAB,"[""WRONG PARKING""]","[112]",2024-01-16 09:30:00+05:30,Cubbon Park,MG Road Signal,DEV002,approved
+8,12.9280,77.6273,"80 Ft Road, Koramangala",KA08OP1234,CAR,"[""NO PARKING"",""PARKING IN A MAIN ROAD""]","[104,118]",2024-01-16 11:30:00+05:30,Koramangala,Forum Mall Junction,DEV003,approved
+9,12.9500,77.5800,"Jayanagar 4th Block",KA09QR5678,TWO-WHEELER,"[""WRONG PARKING""]","[112]",2024-01-16 13:00:00+05:30,Jayanagar,Jayanagar Complex,DEV006,approved
+10,12.9600,77.5700,"Basavanagudi Bull Temple Road",KA10ST9012,CAR,"[""NO PARKING""]","[104]",2024-01-16 15:30:00+05:30,Basavanagudi,Bull Temple,DEV007,approved
+11,12.9355,77.6248,"100 Ft Road, Indiranagar",KA11UV3456,CAR,"[""WRONG PARKING""]","[112]",2024-01-17 07:45:00+05:30,Indiranagar,100 Ft Junction,DEV001,approved
+12,12.9720,77.5950,"MG Road, Bengaluru",KA12WX7890,MAXI-CAB,"[""PARKING NEAR ROAD CROSSING""]","[115]",2024-01-17 10:00:00+05:30,Cubbon Park,MG Road Signal,DEV002,approved
+13,0.0,0.0,"Invalid Location",KA13YZ1234,CAR,"[""WRONG PARKING""]","[112]",2024-01-17 12:00:00+05:30,Unknown,Unknown,DEV099,pending
+14,12.9283,77.6275,"80 Ft Road, Koramangala",KA14AB5678,TWO-WHEELER,"[""NO PARKING""]","[104]",2024-01-17 14:00:00+05:30,Koramangala,Forum Mall Junction,DEV003,approved
+15,45.0000,77.6000,"Outlier Location",KA15CD9012,CAR,"[""WRONG PARKING""]","[112]",2024-01-17 16:00:00+05:30,Outlier,Outlier Junction,DEV098,approved
+16,12.9355,77.6249,"100 Ft Road, Indiranagar",KA16EF3456,CAR,"[""WRONG PARKING""]","[112]",,Indiranagar,100 Ft Junction,DEV001,approved
+17,12.9282,77.6272,"80 Ft Road, Koramangala",KA17GH7890,CAR,"[""NO PARKING"",""WRONG PARKING""]","[104,112]",2024-01-18 09:00:00+05:30,Koramangala,Forum Mall Junction,DEV003,approved
+18,12.9700,77.5950,"MG Road, Bengaluru",KA18IJ1234,MAXI-CAB,"[""WRONG PARKING""]","[112]",2024-01-18 11:30:00+05:30,Cubbon Park,MG Road Signal,DEV002,approved
+19,12.9505,77.7100,"Marathahalli Bridge",KA19KL5678,CAR,"[""PARKING IN A MAIN ROAD""]","[118]",2024-01-18 17:30:00+05:30,Marathahalli,Marathahalli Bridge,DEV008,approved
+20,12.9810,77.6400,"Old Airport Road",KA20MN9012,TWO-WHEELER,"[""WRONG PARKING""]","[112]",2024-01-18 18:45:00+05:30,HAL,Old Airport Signal,DEV009,approved

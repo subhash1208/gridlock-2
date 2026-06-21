@@ -1,0 +1,237 @@
+/* Tailwind 4 — single import replaces @tailwind base/components/utilities */
+@import "tailwindcss";
+
+/* ── Design tokens (replaces tailwind.config.ts entirely) ──────────────────── */
+@theme {
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), monospace;
+
+  --color-bg-base:     #080C14;
+  --color-bg-surface:  #0F1320;
+  --color-bg-card:     #141B2B;
+  --color-bg-raised:   #232E42;
+  --color-bg-overlay:  #2A3850;
+
+  --color-text-primary:   #F0F6FC;
+  --color-text-secondary: #C8D6E5;
+  --color-text-muted:     #94A3B8;
+
+  --color-border-subtle:  rgba(255,255,255,0.06);
+  --color-border-default: rgba(255,255,255,0.10);
+  --color-border-strong:  rgba(255,255,255,0.18);
+
+  --color-accent:       #7C3AED;
+  --color-accent-hover: #9333EA;
+  --color-accent-muted: rgba(124,58,237,0.15);
+
+  --color-danger:  #F87171;
+  --color-warning: #FBBF24;
+  --color-success: #34D399;
+
+  --shadow-card: 0 1px 3px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.03);
+  --shadow-card-hover: 0 4px 12px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.05);
+
+  --animate-count-up: countUp 0.8s ease-out forwards;
+  --animate-fade-in: fadeIn 0.3s ease-out;
+  --animate-slide-in: slideIn 0.3s ease-out;
+  --animate-tab-in: tabIn 0.25s ease-out;
+}
+
+/* ── Keyframes for the custom animations above ──────────────────────────────── */
+@keyframes countUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes tabIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes scroll {
+  0%, 20% { transform: translateY(0); }
+  25%, 45% { transform: translateY(-25%); }
+  50%, 70% { transform: translateY(-50%); }
+  75%, 95% { transform: translateY(-75%); }
+  100% { transform: translateY(0); }
+}
+
+@keyframes scrollH {
+  0%, 22% { transform: translateY(0); }
+  25%, 47% { transform: translateY(-32px); }
+  50%, 72% { transform: translateY(-64px); }
+  75%, 97% { transform: translateY(-96px); }
+  100% { transform: translateY(0); }
+}
+
+/* ── Global dark theme base ─────────────────────────────────────────────────── */
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background-color: #080C14;
+  color: #F0F6FC;
+  font-family: var(--font-sans);
+  font-weight: 500;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ── Scrollbar styling ──────────────────────────────────────────────────────── */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.12);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.2);
+}
+
+/* ── MapLibre attribution ───────────────────────────────────────────────────── */
+.maplibregl-ctrl-attrib-inner {
+  font-size: 9px;
+  opacity: 0.5;
+}
+
+/* ── Glassmorphism card utility ─────────────────────────────────────────────── */
+.glass-card {
+  border-radius: 0.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: var(--shadow-card);
+}
+
+.glass-card-hover {
+  border-radius: 0.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: var(--shadow-card);
+  transition: box-shadow 0.2s;
+}
+
+.glass-card-hover:hover {
+  box-shadow: var(--shadow-card-hover);
+}
+
+/* ── Toast animations ───────────────────────────────────────────────────────── */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+}
+
+.toast-enter {
+  animation: toast-in 0.3s ease-out forwards;
+}
+
+.toast-exit {
+  animation: toast-out 0.2s ease-in forwards;
+}
+
+/* ── Tabular numbers utility ────────────────────────────────────────────────── */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-family: var(--font-geist-mono), ui-monospace;
+}
+
+/* ── Selection colour ───────────────────────────────────────────────────────── */
+::selection {
+  background-color: rgba(124, 58, 237, 0.3);
+  color: white;
+}
+
+/* ── Sonar / radar pulse rings (PulseOverlay) ───────────────────────────────── */
+.ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 2px solid rgba(239, 68, 68, 0.8);
+  animation: radar-pulse 2.4s ease-out infinite;
+}
+.ring-1 { width: 40px; height: 40px; margin: -20px; animation-delay: 0s; }
+.ring-2 { width: 70px; height: 70px; margin: -35px; animation-delay: 0.6s; }
+.ring-3 { width: 100px; height: 100px; margin: -50px; animation-delay: 1.2s; }
+
+@keyframes radar-pulse {
+  0%   { transform: scale(0.3); opacity: 0.9; }
+  60%  { opacity: 0.3; }
+  100% { transform: scale(1.0); opacity: 0; }
+}
+
+/* ── AI pin drop animation ──────────────────────────────────────────────────── */
+@keyframes pin-drop {
+  0%   { transform: translateY(-40px) scale(0.3); opacity: 0; }
+  60%  { transform: translateY(4px) scale(1.1); opacity: 1; }
+  80%  { transform: translateY(-2px) scale(0.95); }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+.ai-pin { animation: pin-drop 0.5s ease-out forwards; }
+
+/* ── Firefly glow marker indicator ──────────────────────────────────────────── */
+.firefly-dot {
+  box-shadow: 0 0 8px currentColor, 0 0 16px currentColor;
+  border-radius: 50%;
+}

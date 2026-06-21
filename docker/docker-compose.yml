@@ -1,0 +1,41 @@
+# ==============================================================================
+# Namma Traffic Lens — Docker Compose
+#
+# Usage:
+#   docker compose -f docker/docker-compose.yml up --build
+#   docker compose -f docker/docker-compose.yml down
+#
+# Opens:
+#   http://localhost:3000  — React dashboard (primary)
+#   http://localhost:8000  — FastAPI backend + Swagger docs at /docs
+# ==============================================================================
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: namma-traffic-lens:2.0.0
+
+    ports:
+      - "8000:8000"   # FastAPI / Gunicorn
+      - "3000:3000"   # Next.js frontend
+
+    env_file:
+      - ../.env
+
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+
+    mem_limit: 4g
+    restart: unless-stopped
+
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+
+    volumes:
+      - ../data/processed:/app/data/processed:ro

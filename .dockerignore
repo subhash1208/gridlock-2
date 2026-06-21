@@ -1,0 +1,49 @@
+# ==============================================================================
+# .dockerignore — excludes files from the Docker build context
+# Build context root: Gridlock-2/
+# ==============================================================================
+
+# Version control
+.git
+
+# Python virtual environment and bytecode
+.venv
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+*.egg-info
+eggs
+dist
+build
+
+# Secrets — NEVER bake .env into the image
+.env
+
+# Raw data — large (~500MB), read-only source, not needed at runtime
+data/raw/
+
+# Cache directories
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.hypothesis
+
+# Project planning and docs — not needed at runtime
+aidlc-docs/
+phase-1/
+dev-tools/
+.kiro/
+.github/
+.vscode/
+
+# Tests — not included in production image
+tests/
+
+# Logs
+*.log
+logs/
+
+# Node (frontend build handled in Docker multi-stage)
+frontend/node_modules/
+frontend/.next/

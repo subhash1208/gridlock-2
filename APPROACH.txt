@@ -1,0 +1,143 @@
+================================================================================
+NAMMA TRAFFIC LENS
+Flipkart Gridlock 2.0 — Phase 2 Prototype
+Theme: Poor Visibility on Parking-Induced Congestion
+Team: OutOfJam
+================================================================================
+
+WHAT WE BUILT
+=============
+An AI-powered parking congestion intelligence system for Bengaluru that shows
+WHERE illegal parking causes the worst traffic, HOW MUCH it costs the city in
+rupees, and WHAT to do about it — all through an interactive map dashboard
+with a natural language AI assistant.
+
+THE PROBLEM
+===========
+Bengaluru's traffic police handle 9,000+ cameras generating thousands of
+parking violations daily, but have no way to answer:
+  - Which zones cause the WORST congestion (not just most violations)?
+  - How much does illegal parking COST the city economically?
+  - Where should we deploy officers RIGHT NOW for maximum impact?
+  - Is a zone getting WORSE over time (emerging hotspot)?
+  - Which corridors are affected by cascading congestion?
+  - Are enforcement actions actually WORKING?
+  - Who are the REPEAT offenders draining city resources?
+
+Currently, enforcement is reactive and intuition-based. Officers go where
+they always go, not where the data says they should.
+
+OUR APPROACH
+============
+
+1. DATA PROCESSING
+   We ingested 298,450 raw parking violation records (Nov 2023 - May 2024)
+   from Bengaluru's enforcement system. After removing duplicates and
+   invalid entries, we have 289,839 clean records with GPS coordinates,
+   violation types, timestamps, and zone information.
+
+2. HOTSPOT DISCOVERY
+   Instead of simple heatmaps, we use HDBSCAN (a density-based clustering
+   algorithm) on H3 hexagonal grid cells to discover natural violation
+   clusters. This found 138 distinct hotspot zones across Bengaluru —
+   validated statistically using Getis-Ord Gi* (p < 0.05 confidence).
+
+3. CONGESTION IMPACT SCORING
+   We don't just count violations — we quantify CONGESTION. Each zone gets
+   a Congestion Impact Score based on:
+   - How many violations occur (frequency)
+   - Whether they happen during peak hours (timing)
+   - The road's capacity based on Indian road standards (IRC:106-1990)
+   - How much blockage propagates to surrounding traffic (queue model)
+
+   This produces a rupee estimate: "Upparpet costs Bengaluru ₹1.2 Cr/month
+   in congestion losses from illegal parking."
+
+4. CONGESTION CORRIDORS
+   Using graph analysis on zone centroids, we detect corridor chains —
+   sequences of adjacent zones where congestion propagates. If Zone A is
+   congested, and Zones B and C are within 2km and also congested, they
+   form a corridor requiring coordinated enforcement.
+
+5. CAUSAL ENFORCEMENT ANALYSIS
+   We apply Difference-in-Differences (DiD) methodology to measure whether
+   enforcement actions actually WORKED. The system detects weeks where a
+   zone had a >30% violation drop, finds a control zone with similar pre-
+   intervention trends, and estimates the causal effect with p-values and
+   confidence levels. This tells BTP: "Deployment to Halasur in Week 15
+   caused a 56% reduction (p=0.04, MEDIUM confidence)."
+
+6. REPEAT OFFENDER IDENTIFICATION
+   We identify 3,000 vehicles with 5+ violations and classify their patterns:
+   - Fixed-location offenders (always park illegally at the same spot)
+   - Commuter offenders (consistent route-based violations)
+   - City-wide offenders (violations spread across many zones)
+   This enables targeted enforcement — a single tow for a fixed-location
+   offender permanently removes one violation source.
+
+7. PREDICTIVE VIOLATION FORECASTING
+   Using LightGBM with Optuna-tuned hyperparameters, temporal lag features,
+   7-day rolling statistics, and multi-seed averaging (R²=0.54), we predict
+   next-day violation counts per zone per hour. This enables PREEMPTIVE
+   deployment — officers arrive before violations peak, not after.
+
+8. OPTIMAL PATROL ROUTING
+   Given N officers and an 8-hour shift, the system generates time-slot
+   assignments: "Officer 1 → Upparpet 8-10AM, Koramangala 10-12PM..."
+   using greedy optimization weighted by hourly violation demand.
+
+9. TEMPORAL INTELLIGENCE
+   - Hour-of-day × day-of-week patterns (peak: 10-11 AM weekdays)
+   - PELT change-point detection identifies enforcement regime changes
+   - Weekly forecasting via Exponential Smoothing (damped trend)
+   - Emerging hotspot detection using Mann-Kendall trend tests
+
+10. AI-POWERED INTERFACE
+    Users can ask questions in plain English:
+    - "Which zones are worst on Tuesdays?"
+    - "Show me Koramangala" → map flies to the zone automatically
+    - "What happens if we deploy 50% more officers to Upparpet?"
+    The AI agent calls backend tools and animates the map in response.
+
+11. WHAT-IF SIMULATION
+    Judges and planners can simulate: "If we reduce violations in Zone X
+    by 50%, how much does congestion drop?" — showing projected savings
+    in rupees and congestion reduction percentage. An "Explain This Result"
+    button generates a typewriter-style narrative breakdown including:
+    - Economic benefit (₹ saved in congestion costs)
+    - Per-officer contribution (~9% reduction each, diminishing after 6)
+    - Peak-hour deployment recommendation (10:00-14:00)
+    - Total violations prevented per period
+
+12. OFFICER DEPLOYMENT RECOMMENDATIONS
+    The system ranks zones by priority and recommends where to deploy
+    enforcement officers, weighted by congestion severity, time of day,
+    and whether the zone is trending worse.
+
+WHY THIS MATTERS
+================
+- Converts raw violation data into ACTIONABLE intelligence
+- Speaks in RUPEES, not just counts — enables budget justification
+- PREDICTS emerging problems before they become chronic
+- PROVES enforcement effectiveness via causal analysis (not just correlation)
+- Identifies REPEAT offenders for targeted intervention
+- Detects CORRIDORS for coordinated multi-zone enforcement
+- Matches ASTraM's 15-minute alert cadence for real-world deployment
+- Scales to 9,000+ cameras without architecture changes
+
+TECH STACK
+==========
+Backend:  Python · FastAPI · DuckDB · HDBSCAN · H3 · LightGBM · statsmodels
+          NetworkX (corridors) · pyMannKendall · scipy
+Frontend: React · Next.js 16 · Deck.gl 9 · MapLibre 5 · Vercel AI SDK
+AI:       DeepSeek Chat + Google Gemini (automatic failover)
+Deploy:   Docker (single container, 4s startup)
+
+API: 28 endpoints across 16 routers (hotspots, temporal, alerts, forecast,
+     deployment, congestion, corridors, causal, offenders, prediction,
+     routing, zones, h3, upload, auth, health)
+
+================================================================================
+Team OutOfJam — Subhash Medaka, Akhil Mende, Pranay Telagathoti
+June 2026
+================================================================================
