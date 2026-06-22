@@ -18,7 +18,8 @@ class DisplacementRequest(BaseModel):
     """Request body for displacement simulation."""
 
     zone: str = Field(..., description="Zone to simulate enforcement in")
-    reduction_pct: float = Field(..., ge=10, le=90, description="Expected violation reduction percentage (10–90)")
+    reduction_pct: float | None = Field(None, ge=10, le=90, description="Expected violation reduction percentage (10–90)")
+    enforcement_increase_pct: float | None = Field(None, description="Frontend-compatible percentage")
 
 
 class DisplacementResponse(BaseModel):
@@ -34,3 +35,8 @@ class DisplacementResponse(BaseModel):
     net_city_reduction_pct: float = Field(..., description="Net city-wide reduction after displacement")
     deterred_count: int = Field(..., ge=0, description="Violations permanently deterred (not displaced)")
     recommendation: str = Field(..., description="Actionable recommendation text")
+
+    # Frontend-compatible fields
+    source_zone: str = ""
+    displacement_targets: list[SpilloverZone] = []
+    total_displacement_pct: float = 0.0

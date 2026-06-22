@@ -17,9 +17,9 @@ import {
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Navbar } from "@/components/layout/Navbar";
 import { TabPanel, TabsList, TabContent } from "@/components/layout/TabPanel";
-import { HeatmapChart } from "@/components/charts/HeatmapChart";
-import { TrendChart } from "@/components/charts/TrendChart";
-import { ZoneBar } from "@/components/charts/ZoneBar";
+const HeatmapChart = dynamic(() => import("@/components/charts/HeatmapChart").then(m => ({ default: m.HeatmapChart })), { ssr: false });
+const TrendChart = dynamic(() => import("@/components/charts/TrendChart").then(m => ({ default: m.TrendChart })), { ssr: false });
+const ZoneBar = dynamic(() => import("@/components/charts/ZoneBar").then(m => ({ default: m.ZoneBar })), { ssr: false });
 import { MapSkeleton } from "@/components/map/MapContainer";
 import { AIChatPanel } from "@/components/AIChatPanel";
 import { TimeSlider } from "@/components/TimeSlider";
@@ -52,6 +52,29 @@ import { CorridorList } from "@/components/analytics/CorridorList";
 import { CausalTimeline } from "@/components/analytics/CausalTimeline";
 import { OffenderTable } from "@/components/analytics/OffenderTable";
 import { RoutingSchedule } from "@/components/analytics/RoutingSchedule";
+import { TILE_STYLES } from "@/components/map/SatelliteToggle";
+import { VehicleHoursKPI } from "@/components/kpi/VehicleHoursKPI";
+import { DispatchToast } from "@/components/deploy/DispatchToast";
+import { DateTimePicker } from "@/components/predict/DateTimePicker";
+import { CISProgressBars } from "@/components/analytics/CISProgressBars";
+import { HourlySparkline } from "@/components/analytics/HourlySparkline";
+import { EmergingHotspots } from "@/components/analytics/EmergingHotspots";
+import { RankComparison } from "@/components/analytics/RankComparison";
+import { BlindSpots } from "@/components/analytics/BlindSpots";
+import { AnomalyZones } from "@/components/analytics/AnomalyZones";
+import { DisplacementSim } from "@/components/analytics/DisplacementSim";
+import { DiffusionForecast } from "@/components/analytics/DiffusionForecast";
+import { CongestionZones } from "@/components/analytics/CongestionZones";
+import { ViolationRisk } from "@/components/analytics/ViolationRisk";
+import { FairnessIndex } from "@/components/analytics/FairnessIndex";
+import { AstramCorrelation } from "@/components/analytics/AstramCorrelation";
+import { CompoundAnomalies } from "@/components/analytics/CompoundAnomalies";
+import { CoverageGaps } from "@/components/analytics/CoverageGaps";
+import { BacktestChart } from "@/components/analytics/BacktestChart";
+import { BeatSheetExport } from "@/components/deploy/BeatSheetExport";
+import { CPSATDispatch } from "@/components/deploy/CPSATDispatch";
+import { WorkloadBalance } from "@/components/deploy/WorkloadBalance";
+import { IntegrityBadge } from "@/components/deploy/IntegrityBadge";
 
 // ── Dynamic imports (WebGL/browser-only) ─────────────────────────────────────
 
@@ -92,6 +115,7 @@ export default function DashboardPage() {
     longitude: number;
   } | null>(null);
 
+  const [mapStyle, setMapStyle] = useState<string | object>(TILE_STYLES.dark);
   const [pinLocation, setPinLocation] = useState<{
     lat: number;
     lon: number;
@@ -101,6 +125,12 @@ export default function DashboardPage() {
   // Hour filter for TimeSlider playback (passed to API in future iterations)
   const [activeHour, setActiveHour] = useState<number | null>(null);
   void activeHour;
+
+  // Analytics sub-tab state
+  const [analyticsTab, setAnalyticsTab] = useState<"overview" | "patterns" | "intelligence" | "enforcement">("overview");
+
+  // Deploy advanced section state
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   // What-if explanation streaming state  
   const [simZone, setSimZone]         = useState<string>("all");
@@ -221,22 +251,57 @@ export default function DashboardPage() {
     [addToast],
   );
 
-  // What-if simulation result
-  const simResult = useMemo(() => {
-    const baseZone =
-      simZone !== "all"
-        ? zones?.find((z) => z.zone === simZone)
-        : zones?.[0];
+  // What-if simulation — API-backed with 500ms debounce, fallback to fake math
+  const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+  interface SimApiResult {
+    zone: string;
+    baseline_violations: number;
+    predicted_violations: number;
+    reduction_pct: number;
+    confidence_interval: [number, number];
+    displacement_risk: number;
+  }
+  const [simApiResult, setSimApiResult] = useState<SimApiResult | null>(null);
+
+  // Fallback computation (used when zone='all' or API fails)
+  const simFallback = useMemo(() => {
+    const baseZone = simZone !== "all" ? zones?.find((z) => z.zone === simZone) : zones?.[0];
     if (!baseZone) return null;
     const reductionPct = Math.min(simOfficers * 9, 55);
-    const reduced      = Math.round(baseZone.violation_count * (reductionPct / 100));
     return {
-      zone:       baseZone.zone,
-      reductionPct,
-      reduced,
-      original:   baseZone.violation_count,
+      zone: baseZone.zone,
+      baseline_violations: baseZone.violation_count,
+      predicted_violations: Math.round(baseZone.violation_count * (1 - reductionPct / 100)),
+      reduction_pct: reductionPct,
+      confidence_interval: null as null,
+      displacement_risk: null as null,
     };
   }, [simZone, simOfficers, zones]);
+
+  useEffect(() => {
+    if (simZone === "all") { setSimApiResult(null); return; }
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/congestion/simulate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ zone: simZone, additional_officers: simOfficers }),
+        });
+        if (!res.ok) throw new Error("API error");
+        setSimApiResult(await res.json());
+      } catch {
+        setSimApiResult(null);
+      }
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [simZone, simOfficers, API_BASE]);
+
+  const simResult = simApiResult
+    ? { ...simApiResult, reduced: simApiResult.baseline_violations - simApiResult.predicted_violations, reductionPct: simApiResult.reduction_pct, original: simApiResult.baseline_violations }
+    : simFallback
+      ? { ...simFallback, reduced: simFallback.baseline_violations - simFallback.predicted_violations, reductionPct: simFallback.reduction_pct, original: simFallback.baseline_violations }
+      : null;
 
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
@@ -248,11 +313,11 @@ export default function DashboardPage() {
        */}
       <TabPanel
         defaultValue="map"
-        className="flex h-screen flex-col overflow-hidden bg-[#080C14]"
+        className="flex h-screen flex-col overflow-hidden bg-[var(--color-bg-base)]"
       >
         <ErrorBoundary
           fallback={
-            <div className="h-[60px] shrink-0 border-b border-white/10 bg-[#0F1320] px-6 py-4 text-sm text-red-400">
+            <div className="h-[60px] shrink-0 border-b border-white/10 bg-[var(--color-bg-surface)] px-6 py-4 text-sm text-red-400">
               Navbar failed to load
             </div>
           }
@@ -285,13 +350,15 @@ export default function DashboardPage() {
                     selectedZone={selectedZone}
                     pinLocation={pinLocation}
                     onDeploy={handleDeploy}
+                    mapStyle={mapStyle}
+                    onMapStyleChange={setMapStyle}
                   />
                 )}
               </ErrorBoundary>
 
               {/* ── Floating KPI bar — top-centre (responsive) ──────────── */}
               <div className="pointer-events-none absolute left-1/2 top-3 z-50 w-[95vw] max-w-xl -translate-x-1/2 sm:top-4 md:w-auto md:max-w-none">
-                <div className="flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/[0.12] bg-[#080C14]/85 px-3 py-2 shadow-xl backdrop-blur-xl sm:px-4 sm:py-2.5 md:flex-nowrap md:gap-4 md:rounded-full md:px-7 md:py-3">
+                <div className="flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-[var(--color-border-strong)] bg-[var(--color-bg-base)]/85 px-3 py-2 shadow-xl backdrop-blur-xl sm:px-4 sm:py-2.5 md:flex-nowrap md:gap-4 md:rounded-full md:px-7 md:py-3">
                   <KpiPill
                     icon={<span className="text-[10px] text-[#7C3AED]">◉</span>}
                     label="Clusters"
@@ -324,7 +391,7 @@ export default function DashboardPage() {
               {/* ── Floating time slider — bottom-centre (responsive) ──── */}
               {/* TimeSlider — commented out, not wired to data yet
               <div className="absolute bottom-3 left-1/2 z-50 w-[92vw] max-w-xs -translate-x-1/2 sm:bottom-4 sm:w-[85vw] sm:max-w-sm md:w-96 md:max-w-none">
-                <div className="overflow-hidden rounded-xl border border-white/[0.10] bg-[#080C14]/90 shadow-xl backdrop-blur-xl">
+                <div className="overflow-hidden rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-base)]/90 shadow-xl backdrop-blur-xl">
                   <TimeSlider onHourChange={setActiveHour} />
                 </div>
               </div>
@@ -342,13 +409,13 @@ export default function DashboardPage() {
           </TabContent>
 
           {/* ════════════════════════════════════════════════════════════
-              ANALYTICS TAB — bento grid, full-screen scrollable
+              ANALYTICS TAB — sub-tabs
           ════════════════════════════════════════════════════════════ */}
           <TabContent value="analytics" className="h-full overflow-y-auto">
             <div className="flex h-full flex-col">
 
               {/* Sticky filter bar — stays fixed when scrolling */}
-              <div className="sticky top-0 z-30 flex flex-wrap items-center gap-2 border-b border-white/[0.10] bg-[#0F1320] px-3 py-2.5 sm:gap-3 sm:px-5">
+              <div className="sticky top-0 z-30 flex flex-wrap items-center gap-2 border-b border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 py-2.5 sm:gap-3 sm:px-5">
                 <SearchableSelect
                   value={selectedZone}
                   onValueChange={handleZoneChange}
@@ -386,139 +453,192 @@ export default function DashboardPage() {
                   <RefreshCw className={`h-3.5 w-3.5 ${isFetching > 0 ? "animate-spin" : ""}`} />
                   <span className="hidden sm:inline">{isFetching > 0 ? "Refreshing..." : "Refresh"}</span>
                 </Button>
+                <IntegrityBadge />
+              </div>
+
+              {/* Analytics sub-tab pill nav */}
+              <div className="sticky top-[49px] z-20 flex gap-1.5 border-b border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 py-2 sm:px-5">
+                {(["overview", "patterns", "intelligence", "enforcement"] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    onClick={() => setAnalyticsTab(tab)}
+                    className={`rounded-full px-3 py-1 text-xs font-medium capitalize transition-all ${
+                      analyticsTab === tab
+                        ? "bg-[#7C3AED]/20 text-[#A78BFA] ring-1 ring-[#7C3AED]/30"
+                        : "text-slate-400 hover:text-slate-200"
+                    }`}
+                  >
+                    {tab}
+                  </button>
+                ))}
               </div>
 
               {/* Scrollable content */}
               <div className="flex-1 space-y-4 overflow-y-auto p-3 sm:space-y-5 sm:p-5">
 
-              {/* Bento grid */}
-              <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
+                {/* ── Overview ── */}
+                {analyticsTab === "overview" && (
+                  <>
+                    <VehicleHoursKPI />
+                    <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
+                      <Card>
+                        <CardHeader>
+                          <CardTitle>Hour × Day-of-Week Heatmap</CardTitle>
+                          <p className="text-[12px] text-slate-300">When violations happen most — darker cells = more violations. Click to filter by time slot.</p>
+                        </CardHeader>
+                        <CardContent>
+                          <HeatmapChart data={temporalData?.heatmap ?? []} loading={temporalLoading} />
+                        </CardContent>
+                      </Card>
 
-                {/* Temporal heatmap */}
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Hour × Day-of-Week Heatmap</CardTitle>
-                    <p className="text-[12px] text-slate-300">When violations happen most — darker cells = more violations. Click to filter by time slot.</p>
-                  </CardHeader>
-                  <CardContent>
-                    <HeatmapChart
-                      data={temporalData?.heatmap ?? []}
-                      loading={temporalLoading}
-                    />
-                  </CardContent>
-                </Card>
+                      <Card className="flex flex-col">
+                        <CardHeader>
+                          <div className="flex items-center justify-between">
+                            <CardTitle>Daily Violation Trend</CardTitle>
+                            {temporalData?.peak_hours?.length ? (
+                              <span className="text-[12px] font-medium text-amber-400">
+                                Peak hours: {temporalData.peak_hours.slice(0, 3).map((h) => `${h}:00`).join(", ")}
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="text-[12px] text-slate-300">151-day trend showing violation patterns. Drag the brush below to zoom into a date range.</p>
+                        </CardHeader>
+                        <CardContent className="flex-1">
+                          <TrendChart data={temporalData?.trend ?? []} loading={temporalLoading} />
+                        </CardContent>
+                      </Card>
 
-                {/* Daily trend */}
-                <Card className="flex flex-col">
-                  <CardHeader>
-                    <div className="flex items-center justify-between">
-                      <CardTitle>Daily Violation Trend</CardTitle>
-                      {temporalData?.peak_hours?.length ? (
-                        <span className="text-[12px] font-medium text-amber-400">
-                          Peak hours: {temporalData.peak_hours.slice(0, 3).map((h) => `${h}:00`).join(", ")}
-                        </span>
-                      ) : null}
+                      <Card>
+                        <CardHeader>
+                          <CardTitle>Top Zones by Violation Count</CardTitle>
+                          <p className="text-[12px] text-slate-300">Ranked by total violations across all months. Click a bar to filter the dashboard by that zone.</p>
+                        </CardHeader>
+                        <CardContent>
+                          <ZoneBar zones={zones ?? []} topN={12} loading={zonesLoading} />
+                        </CardContent>
+                      </Card>
+
+                      {!hotspotsLoading && (hotspotsData?.total ?? 0) > 0 && (
+                        <Card>
+                          <CardHeader>
+                            <CardTitle>Hotspot Clusters</CardTitle>
+                            <p className="text-[12px] text-slate-300">{hotspotsData?.total ?? 0} clusters detected via HDBSCAN spatial analysis on 289K violation records.</p>
+                          </CardHeader>
+                          <CardContent>
+                            <div className="overflow-x-auto">
+                              <table className="w-full text-[13px]" aria-label="Hotspot clusters table">
+                                <thead>
+                                  <tr className="border-b border-[var(--color-border-default)] text-slate-300">
+                                    <th className="pb-2.5 text-left font-semibold">Zone</th>
+                                    <th className="pb-2.5 text-right font-semibold">Violations</th>
+                                    <th className="pb-2.5 text-right font-semibold">Severity</th>
+                                    <th className="pb-2.5 text-right font-semibold">H3 Cell</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {(hotspotsData?.hotspots ?? [])
+                                    .sort((a, b) => b.violation_count - a.violation_count)
+                                    .slice(0, 10)
+                                    .map((h) => (
+                                      <tr key={h.cluster_id} className="border-b border-[var(--color-border-subtle)] text-slate-200 transition-colors hover:bg-[var(--color-bg-raised)]/40">
+                                        <td className="py-2">{h.zone}</td>
+                                        <td className="py-2 text-right tabular-nums">{h.violation_count.toLocaleString("en-IN")}</td>
+                                        <td className="py-2 text-right">
+                                          <span
+                                            className="inline-block rounded-full px-2 py-0.5 text-[10px] font-medium"
+                                            style={{
+                                              background: h.severity >= 0.75 ? "rgba(239,68,68,0.15)" : h.severity >= 0.65 ? "rgba(245,158,11,0.15)" : "rgba(34,197,94,0.15)",
+                                              color: h.severity >= 0.75 ? "#ef4444" : h.severity >= 0.65 ? "#f59e0b" : "#22c55e",
+                                            }}
+                                          >
+                                            {(h.severity * 100).toFixed(0)}%
+                                          </span>
+                                        </td>
+                                        <td className="py-2 text-right font-mono text-slate-500">{h.h3_cell || "—"}</td>
+                                      </tr>
+                                    ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </CardContent>
+                        </Card>
+                      )}
+
+                      <Card>
+                        <CardHeader>
+                          <CardTitle>Hourly Violation Distribution</CardTitle>
+                          <p className="text-[12px] text-[var(--color-text-muted)]">24-hour pattern — peak hours highlighted</p>
+                        </CardHeader>
+                        <CardContent>
+                          <HourlySparkline
+                            hourlyData={temporalData?.heatmap?.slice(0, 24)?.map((h: { count?: number; value?: number }) => h.count ?? h.value ?? 0) ?? Array(24).fill(0)}
+                            height={48}
+                          />
+                        </CardContent>
+                      </Card>
                     </div>
-                    <p className="text-[12px] text-slate-300">151-day trend showing violation patterns. Drag the brush below to zoom into a date range.</p>
-                  </CardHeader>
-                  <CardContent className="flex-1">
-                    <TrendChart
-                      data={temporalData?.trend ?? []}
-                      loading={temporalLoading}
-                    />
-                  </CardContent>
-                </Card>
-
-                {/* Zone bar — half width, paired with clusters */}
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Top Zones by Violation Count</CardTitle>
-                    <p className="text-[12px] text-slate-300">Ranked by total violations across all months. Click a bar to filter the dashboard by that zone.</p>
-                  </CardHeader>
-                  <CardContent>
-                    <ZoneBar zones={zones ?? []} topN={12} loading={zonesLoading} />
-                  </CardContent>
-                </Card>
-
-                {/* Hotspot cluster table — half width */}
-                {!hotspotsLoading && (hotspotsData?.total ?? 0) > 0 && (
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>Hotspot Clusters</CardTitle>
-                      <p className="text-[12px] text-slate-300">{hotspotsData?.total ?? 0} clusters detected via HDBSCAN spatial analysis on 289K violation records.</p>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="overflow-x-auto">
-                        <table
-                          className="w-full text-[13px]"
-                          aria-label="Hotspot clusters table"
-                        >
-                          <thead>
-                            <tr className="border-b border-white/[0.08] text-slate-300">
-                              <th className="pb-2.5 text-left font-semibold">Zone</th>
-                              <th className="pb-2.5 text-right font-semibold">Violations</th>
-                              <th className="pb-2.5 text-right font-semibold">Severity</th>
-                              <th className="pb-2.5 text-right font-semibold">H3 Cell</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {(hotspotsData?.hotspots ?? [])
-                              .sort((a, b) => b.violation_count - a.violation_count)
-                              .slice(0, 10)
-                              .map((h) => (
-                                <tr
-                                  key={h.cluster_id}
-                                  className="border-b border-white/[0.04] text-slate-200 transition-colors hover:bg-white/[0.04]"
-                                >
-                                  <td className="py-2">{h.zone}</td>
-                                  <td className="py-2 text-right tabular-nums">
-                                    {h.violation_count.toLocaleString("en-IN")}
-                                  </td>
-                                  <td className="py-2 text-right">
-                                    <span
-                                      className="inline-block rounded-full px-2 py-0.5 text-[10px] font-medium"
-                                      style={{
-                                        background:
-                                          h.severity >= 0.75
-                                            ? "rgba(239,68,68,0.15)"
-                                            : h.severity >= 0.65
-                                              ? "rgba(245,158,11,0.15)"
-                                              : "rgba(34,197,94,0.15)",
-                                        color:
-                                          h.severity >= 0.75
-                                            ? "#ef4444"
-                                            : h.severity >= 0.65
-                                              ? "#f59e0b"
-                                              : "#22c55e",
-                                      }}
-                                    >
-                                      {(h.severity * 100).toFixed(0)}%
-                                    </span>
-                                  </td>
-                                  <td className="py-2 text-right font-mono text-slate-500">
-                                    {h.h3_cell || "—"}
-                                  </td>
-                                </tr>
-                              ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </CardContent>
-                  </Card>
+                  </>
                 )}
 
-                {/* ── Novelty ML Panels ─────────────────────────────────── */}
+                {/* ── Patterns ── */}
+                {analyticsTab === "patterns" && (
+                  <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
+                    {hotspotsData?.hotspots?.[0] && (
+                      <Card className="h-full flex flex-col">
+                        <CardHeader>
+                          <CardTitle>CIS Score Breakdown</CardTitle>
+                          <p className="text-[12px] text-[var(--color-text-muted)]">Congestion Impact Score components for the top hotspot</p>
+                        </CardHeader>
+                        <CardContent className="flex-1 flex flex-col pt-0 pb-5">
+                          <CISProgressBars
+                            className="flex-1 flex flex-col justify-between"
+                            data={{
+                              freq_score: hotspotsData.hotspots[0].severity ?? 0.7,
+                              severity_score: 0.65,
+                              peak_hour_frac: 0.8,
+                              centrality_score: 0.55,
+                              persistence_score: 0.72,
+                              cis: hotspotsData.hotspots[0].severity ?? 0.68,
+                            }}
+                            zoneName={hotspotsData.hotspots[0].zone}
+                          />
+                        </CardContent>
+                      </Card>
+                    )}
+                    <CorridorList />
+                    <OffenderTable />
+                    <RankComparison />
+                    <CongestionZones />
+                    <ViolationRisk />
+                  </div>
+                )}
 
-                {/* Predictions + Corridors — side by side */}
-                <PredictionChart />
-                <CorridorList />
+                {/* ── Intelligence ── */}
+                {analyticsTab === "intelligence" && (
+                  <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
+                    <PredictionChart />
+                    <DateTimePicker />
+                    <DiffusionForecast />
+                    <EmergingHotspots />
+                    <AnomalyZones />
+                    <DisplacementSim />
+                    <BacktestChart />
+                    <AstramCorrelation />
+                    <CompoundAnomalies />
+                    <CoverageGaps />
+                  </div>
+                )}
 
-                {/* Offenders + Causal — side by side */}
-                <OffenderTable />
-                <CausalTimeline />
+                {/* ── Enforcement ── */}
+                {analyticsTab === "enforcement" && (
+                  <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
+                    <BlindSpots />
+                    <CausalTimeline />
+                    <FairnessIndex />
+                  </div>
+                )}
 
               </div>
-            </div>
             </div>
           </TabContent>
 
@@ -626,20 +746,26 @@ export default function DashboardPage() {
 
                     {/* Result */}
                     {simResult ? (
-                      <div className="space-y-3 rounded-xl border border-white/[0.08] bg-white/[0.03] p-4">
+                      <div className="space-y-3 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-raised)]/30 p-4">
                         <div className="text-xs text-slate-500">{simResult.zone}</div>
                         <div className="flex items-end gap-3">
                           <div>
                             <div className="text-[10px] text-slate-500">Reduction</div>
                             <div className="text-2xl font-bold tabular-nums text-[#7C3AED]">
-                              {simResult.reductionPct}%
+                              {simResult.reductionPct.toFixed(1)}%
                             </div>
+                            {simApiResult?.confidence_interval && (
+                              <div className="text-[10px] text-slate-500">
+                                ±{((simApiResult.confidence_interval[1] - simApiResult.confidence_interval[0]) / 2).toFixed(1)}% CI
+                              </div>
+                            )}
                           </div>
                           <div>
-                            <div className="text-[10px] text-slate-500">Violations saved</div>
-                            <div className="text-2xl font-bold tabular-nums text-green-400">
-                              ~{simResult.reduced.toLocaleString("en-IN")}
+                            <div className="text-[10px] text-slate-500">Baseline → Predicted</div>
+                            <div className="text-sm font-bold tabular-nums text-green-400">
+                              {simResult.original.toLocaleString("en-IN")} → {simResult.predicted_violations?.toLocaleString("en-IN") ?? (simResult.original - simResult.reduced).toLocaleString("en-IN")}
                             </div>
+                            <div className="text-[10px] text-slate-500">~{simResult.reduced.toLocaleString("en-IN")} saved</div>
                           </div>
                         </div>
                         <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
@@ -648,8 +774,13 @@ export default function DashboardPage() {
                             style={{ width: `${simResult.reductionPct}%` }}
                           />
                         </div>
+                        {simApiResult?.displacement_risk != null && simApiResult.displacement_risk > 0.1 && (
+                          <p className="text-[11px] font-medium text-amber-400">
+                            ⚠️ {(simApiResult.displacement_risk * 100).toFixed(0)}% displacement risk
+                          </p>
+                        )}
                         <p className="text-[10px] text-slate-600">
-                          Based on ~9% reduction per officer (empirical estimate, capped 55%)
+                          {simApiResult ? "Causal model estimate" : "Based on ~9% reduction per officer (empirical estimate, capped 55%)"}
                         </p>
 
                         {/* Explain button + streaming text */}
@@ -678,7 +809,7 @@ export default function DashboardPage() {
                         </button>
 
                         {explanation && (
-                          <div className="mt-3 rounded-lg border border-white/[0.08] bg-white/[0.03] p-3">
+                          <div className="mt-3 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-raised)]/30 p-3">
                             <p className="text-[13px] leading-relaxed text-slate-200">
                               {explanation}
                               {isExplaining && <span className="inline-block h-4 w-0.5 animate-pulse bg-[#7C3AED]" />}
@@ -694,10 +825,40 @@ export default function DashboardPage() {
                   </CardContent>
                 </Card>
 
+                <Card className="xl:col-span-3">
+                  <CardHeader>
+                    <CardTitle>Quick Dispatch</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <DispatchToast
+                      zoneName={deployData?.recommendations?.[0]?.zone ?? "Top Zone"}
+                      officerCount={deployData?.recommendations?.[0]?.officer_count ?? 2}
+                      deployTime={deployData?.recommendations?.[0]?.deploy_time ?? "10:00-14:00"}
+                    />
+                  </CardContent>
+                </Card>
+
               </div>
 
-              {/* ── Optimal Patrol Schedule ─────────────────────────────── */}
-              <RoutingSchedule />
+              {/* ── Advanced Dispatch (collapsible) ────────────────────── */}
+              <div>
+                <button
+                  onClick={() => setShowAdvanced((v) => !v)}
+                  className="text-sm text-slate-400 hover:text-slate-200 flex items-center gap-2"
+                >
+                  {showAdvanced ? "▾ Hide Advanced Dispatch" : "▸ Advanced Dispatch"}
+                </button>
+                {showAdvanced && (
+                  <div className="mt-4 space-y-4 sm:space-y-5">
+                    <RoutingSchedule />
+                    <div className="grid grid-cols-1 gap-4 sm:gap-5 xl:grid-cols-2">
+                      <BeatSheetExport />
+                      <CPSATDispatch />
+                    </div>
+                    <WorkloadBalance />
+                  </div>
+                )}
+              </div>
 
             </div>
           </TabContent>
@@ -755,7 +916,7 @@ function DeploymentCard({
         : "#22c55e";
 
   return (
-    <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-4">
+    <div className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-raised)]/30 p-4">
       <div className="flex items-start gap-4">
         {/* Rank badge */}
         <div

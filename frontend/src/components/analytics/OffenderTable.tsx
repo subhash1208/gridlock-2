@@ -60,7 +60,7 @@ export function OffenderTable() {
   }
 
   return (
-    <Card>
+    <Card className="h-full flex flex-col">
       <CardHeader>
         <div className="flex items-center justify-between">
           <CardTitle>Repeat Offenders</CardTitle>
@@ -69,9 +69,9 @@ export function OffenderTable() {
           </span>
         </div>
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex-1 flex flex-col min-h-0">
         <p className="mb-3 text-[13px] leading-relaxed text-slate-300">{data.summary.insight}</p>
-        <div className="overflow-y-auto" style={{ maxHeight: "260px" }}>
+        <div className="flex-1 overflow-y-auto min-h-[200px]">
           <table className="w-full text-[13px]">
             <thead>
               <tr className="border-b border-white/[0.08] text-left text-slate-300">

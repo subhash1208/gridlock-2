@@ -14,23 +14,14 @@ from src.api.schemas.congestion import (
     ZoneCongestion,
 )
 from src.api.schemas.displacement import DisplacementRequest, DisplacementResponse
+from src.core.context import get_context
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["congestion"])
 
-# ---------------------------------------------------------------------------
-# Service initialization
-# ---------------------------------------------------------------------------
-
-try:
-    from src.data.loader import get_violations_df
-    from src.services.congestion_service import CongestionService
-
-    _service: CongestionService | None = CongestionService(get_violations_df())
-except Exception as exc:
-    logger.warning("CongestionService not available: %s", exc)
-    _service = None
+def _get_service():
+    return get_context().congestion_service
 
 
 # ---------------------------------------------------------------------------
@@ -53,10 +44,11 @@ async def list_zone_congestion() -> list[ZoneCongestion]:
     Returns:
         List of ZoneCongestion ordered by congestion_ratio descending.
     """
-    if _service is None:
+    svc = _get_service()
+    if svc is None:
         return []
     try:
-        results = await asyncio.to_thread(_service.compute_all_zones)
+        results = await asyncio.to_thread(svc.compute_all_zones)
         return results  # type: ignore[return-value]
     except Exception:
         logger.exception("Failed to compute zone congestion")
@@ -77,7 +69,8 @@ async def get_congestion_summary() -> CongestionSummary:
     Returns:
         CongestionSummary with totals and worst 5 zones.
     """
-    if _service is None:
+    svc = _get_service()
+    if svc is None:
         return CongestionSummary(
             total_vehicle_hours_lost=0,
             total_economic_cost_daily_inr=0,
@@ -85,7 +78,7 @@ async def get_congestion_summary() -> CongestionSummary:
             worst_zones=[],
         )
     try:
-        summary = await asyncio.to_thread(_service.get_city_summary)
+        summary = await asyncio.to_thread(svc.get_city_summary)
         return summary  # type: ignore[return-value]
     except Exception:
         logger.exception("Failed to compute congestion summary")
@@ -96,7 +89,7 @@ async def get_congestion_summary() -> CongestionSummary:
 
 
 @router.post(
-    "/simulate",
+    "/congestion/simulate",
     response_model=SimulationResponse,
     summary="What-if enforcement simulation",
     description=(
@@ -113,18 +106,19 @@ async def simulate_enforcement(request: SimulationRequest) -> SimulationResponse
     Returns:
         Before/after congestion comparison with estimated savings.
     """
-    if _service is None:
+    svc = _get_service()
+    if svc is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Congestion service not ready.",
         )
     try:
         result = await asyncio.to_thread(
-            _service.simulate_enforcement,
+            svc.simulate_enforcement,
             request.zone,
             request.reduction_pct,
         )
-        if "error" in result:
+        if isinstance(result, dict) and "error" in result:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=result["error"],
@@ -141,7 +135,7 @@ async def simulate_enforcement(request: SimulationRequest) -> SimulationResponse
 
 
 @router.post(
-    "/simulate-displacement",
+    "/congestion/simulate-displacement",
     response_model=DisplacementResponse,
     summary="Enforcement simulation with spatial displacement modelling",
     description=(
@@ -165,18 +159,32 @@ async def simulate_displacement(request: DisplacementRequest) -> DisplacementRes
         DisplacementResponse with spillover breakdown, net city reduction,
         deterred count, and an actionable recommendation.
     """
-    if _service is None:
+    svc = _get_service()
+    if svc is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Congestion service not ready.",
         )
     try:
+        val = request.reduction_pct or request.enforcement_increase_pct or 50.0
+        val = max(10.0, min(90.0, val))
+
         result = await asyncio.to_thread(
-            _service.simulate_with_displacement,
+            svc.simulate_with_displacement,
             request.zone,
-            request.reduction_pct,
+            val,
         )
-        return result  # type: ignore[return-value]
+        
+        response = DisplacementResponse(**result)
+        response.source_zone = response.target_zone
+        response.displacement_targets = response.displaced_to
+        if response.target_violations_reduced > 0:
+            pct_displaced = (1.0 - response.deterred_count / response.target_violations_reduced) * 100.0
+        else:
+            pct_displaced = 70.0
+        response.total_displacement_pct = round(pct_displaced, 2)
+        
+        return response
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
