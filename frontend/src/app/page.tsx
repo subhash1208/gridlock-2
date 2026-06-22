@@ -12,6 +12,8 @@ import {
   Map as MapIcon,
   RefreshCw,
   Users,
+  Layers,
+  Brain,
 } from "lucide-react";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -457,20 +459,34 @@ export default function DashboardPage() {
               </div>
 
               {/* Analytics sub-tab pill nav */}
-              <div className="sticky top-[49px] z-20 flex gap-1.5 border-b border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 py-2 sm:px-5">
-                {(["overview", "patterns", "intelligence", "enforcement"] as const).map((tab) => (
-                  <button
-                    key={tab}
-                    onClick={() => setAnalyticsTab(tab)}
-                    className={`rounded-full px-3 py-1 text-xs font-medium capitalize transition-all ${
-                      analyticsTab === tab
-                        ? "bg-[#7C3AED]/20 text-[#A78BFA] ring-1 ring-[#7C3AED]/30"
-                        : "text-slate-400 hover:text-slate-200"
-                    }`}
-                  >
-                    {tab}
-                  </button>
-                ))}
+              <div className="sticky top-[49px] z-20 flex gap-2 border-b border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-4 py-3 sm:px-6 overflow-x-auto scrollbar-none shadow-[0_4px_12px_rgba(0,0,0,0.15)]">
+                {[
+                  { id: "overview", label: "Overview", icon: BarChart3, color: "text-[#A78BFA]" },
+                  { id: "patterns", label: "Patterns & Hotspots", icon: Layers, color: "text-[#60A5FA]" },
+                  { id: "intelligence", label: "AI Intelligence", icon: Brain, color: "text-[#F472B6]" },
+                  { id: "enforcement", label: "Enforcement Audit", icon: ShieldCheck, color: "text-[#34D399]" },
+                ].map((tab) => {
+                  const Icon = tab.icon;
+                  const isActive = analyticsTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      onClick={() => setAnalyticsTab(tab.id as any)}
+                      className={`group flex items-center gap-2 rounded-lg px-4 py-2 text-[13px] font-semibold transition-all duration-200 border shrink-0 ${
+                        isActive
+                          ? "bg-gradient-to-r from-violet-600/15 to-indigo-600/10 text-white border-violet-500/40 shadow-[0_0_12px_rgba(124,58,237,0.12)] ring-1 ring-violet-500/25"
+                          : "text-slate-400 border-transparent hover:text-slate-200 hover:bg-white/[0.03]"
+                      }`}
+                    >
+                      <Icon
+                        className={`h-4 w-4 transition-transform duration-200 group-hover:scale-110 ${
+                          isActive ? tab.color : "text-slate-400 group-hover:text-slate-200"
+                        }`}
+                      />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
               </div>
 
               {/* Scrollable content */}
