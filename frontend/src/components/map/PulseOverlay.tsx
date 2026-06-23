@@ -8,6 +8,7 @@
  * as the user pans/zooms.
  */
 
+import { useMemo, memo } from "react";
 import { WebMercatorViewport } from "@deck.gl/core";
 import type { HotspotResponse } from "@/types/api";
 import type { ViewState } from "./HotspotMap";
@@ -18,13 +19,13 @@ interface PulseOverlayProps {
   viewState: ViewState & { width: number; height: number };
 }
 
-export function PulseOverlay({ clusters, viewState }: PulseOverlayProps) {
+export const PulseOverlay = memo(function PulseOverlay({ clusters, viewState }: PulseOverlayProps) {
   const viewport = new WebMercatorViewport(viewState);
 
-  const topClusters = clusters
-    .slice()
-    .sort((a, b) => b.violation_count - a.violation_count)
-    .slice(0, 5);
+  const topClusters = useMemo(
+    () => [...clusters].sort((a, b) => b.violation_count - a.violation_count).slice(0, 5),
+    [clusters],
+  );
 
   return (
     <div className="pointer-events-none absolute inset-0 z-40">
@@ -47,12 +48,12 @@ export function PulseOverlay({ clusters, viewState }: PulseOverlayProps) {
             className="absolute"
             style={{ left: x, top: y, transform: "translate(-50%, -50%)" }}
           >
-            <span className="ring ring-1" />
-            <span className="ring ring-2" />
-            <span className="ring ring-3" />
+            <span className="radar-pulse radar-pulse-1" />
+            <span className="radar-pulse radar-pulse-2" />
+            <span className="radar-pulse radar-pulse-3" />
           </div>
         );
       })}
     </div>
   );
-}
+});

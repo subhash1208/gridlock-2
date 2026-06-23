@@ -7,33 +7,14 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from src.api.schemas.corridors import Corridor, CorridorResponse
+from src.core.context import get_context
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["corridors"])
 
-# ---------------------------------------------------------------------------
-# Graceful service import — allows the API to start before ML services ready
-# ---------------------------------------------------------------------------
-try:
-    from src.data.loader import get_violations_df
-    from src.services.corridor_service import CorridorService
-
-    _corridor_service: CorridorService | None = CorridorService(get_violations_df())
-except Exception as _exc:
-    logger.warning(
-        "CorridorService not available — corridor endpoints will return stubs: %s", _exc
-    )
-    _corridor_service = None  # type: ignore[assignment]
-
-
-def _get_service() -> CorridorService | None:
-    """Return the corridor service instance (may be None during startup).
-
-    Returns:
-        CorridorService if available, else None.
-    """
-    return _corridor_service
+def _get_service():
+    return get_context().corridor_service
 
 
 @router.get(
@@ -90,13 +71,13 @@ async def get_corridors(
 
     corridors = [
         Corridor(
-            corridor_id=c["corridor_id"],
-            name=c["name"],
-            zones=c["zones"],
-            total_violations=c["total_violations"],
-            length_km=c["length_km"],
-            vehicles_affected_daily=c["vehicles_affected_daily"],
-            congestion_cost_daily_inr=c["congestion_cost_daily_inr"],
+            corridor_id=c.corridor_id,
+            name=c.name,
+            zones=list(c.zones),
+            total_violations=c.total_violations,
+            length_km=c.length_km,
+            vehicles_affected_daily=c.vehicles_affected_daily,
+            congestion_cost_daily_inr=c.congestion_cost_daily_inr,
         )
         for c in raw_corridors
     ]

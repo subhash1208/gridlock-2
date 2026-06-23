@@ -75,7 +75,7 @@ export function SearchableSelect({
 
       {/* Dropdown */}
       {open && (
-        <div className="absolute left-0 top-full z-50 mt-1 w-full min-w-[200px] overflow-hidden rounded-xl border border-white/10 bg-[#111116] shadow-xl">
+        <div className="absolute left-0 top-full z-50 mt-1 w-full min-w-[200px] overflow-hidden rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] shadow-xl">
           {/* Search input */}
           <div className="flex items-center gap-2 border-b border-white/[0.06] px-3 py-2">
             <Search className="h-3.5 w-3.5 text-slate-500" />

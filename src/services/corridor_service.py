@@ -13,6 +13,7 @@ from typing import Any
 import pandas as pd
 import yaml
 
+from src.core.types import CorridorResult
 from src.ml.corridors import (
     MAX_DISTANCE_KM,
     build_violation_graph,
@@ -65,7 +66,7 @@ class CorridorService:
         self,
         top_n: int = 5,
         max_distance_km: float = MAX_DISTANCE_KM,
-    ) -> list[dict[str, Any]]:
+    ) -> list[CorridorResult]:
         """Build the proximity graph and return the top congestion corridors.
 
         Args:

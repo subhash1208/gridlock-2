@@ -27,7 +27,7 @@ H3_RESOLUTION: int = 9
 # ---------------------------------------------------------------------------
 # Violation severity weights (0.0 = least severe, 1.0 = most severe)
 # ---------------------------------------------------------------------------
-SEVERITY_MAP: dict[str, float] = {
+_DEFAULT_SEVERITY: dict[str, float] = {
  "WRONG PARKING": 0.7,
  "NO PARKING": 0.9,
  "PARKING ON FOOTPATH": 0.8,
@@ -40,6 +40,25 @@ SEVERITY_MAP: dict[str, float] = {
  "DOUBLE PARKING": 0.9,
  "DEFAULT": 0.5,
 }
+
+
+def _load_severity_from_yaml() -> dict[str, float]:
+    """Load severity_weights from config/settings.yaml at runtime."""
+    import yaml
+    settings_path = CONFIG_DIR / "settings.yaml"
+    if settings_path.exists():
+        try:
+            with settings_path.open("r", encoding="utf-8") as f:
+                cfg = yaml.safe_load(f) or {}
+            weights = cfg.get("severity_weights")
+            if isinstance(weights, dict) and weights:
+                return {str(k).upper(): float(v) for k, v in weights.items()}
+        except Exception:
+            pass
+    return _DEFAULT_SEVERITY.copy()
+
+
+SEVERITY_MAP: dict[str, float] = _load_severity_from_yaml()
 
 # ---------------------------------------------------------------------------
 # Temporal
@@ -64,3 +83,31 @@ HDBSCAN_MIN_CLUSTER_SIZE: int = 5
 HDBSCAN_MIN_SAMPLES: int = 3
 
 EARTH_RADIUS_METERS: float = 6_371_000.0
+
+# ---------------------------------------------------------------------------
+# Passenger Car Units (PCU) — IRC:106-1990 standard vehicle equivalents
+# ---------------------------------------------------------------------------
+# PCU converts mixed traffic into equivalent car units for capacity analysis.
+# Higher PCU = larger physical footprint = more road capacity consumed.
+PCU_WEIGHTS: dict[str, float] = {
+    "BUS": 3.0,
+    "TANKER": 3.0,
+    "TRUCK": 3.0,
+    "LORRY": 3.0,
+    "TIPPER": 2.5,
+    "MAXI-CAB": 2.0,
+    "VAN": 1.8,
+    "LMV": 1.5,
+    "LMV-NT": 1.5,
+    "PASSENGER AUTO": 1.2,
+    "CAR": 1.2,
+    "JEEP": 1.2,
+    "TAXI": 1.2,
+    "AUTO-RICKSHAW": 1.0,
+    "AUTO": 1.0,
+    "MOTOR CYCLE": 0.6,
+    "SCOOTER": 0.6,
+    "MOPED": 0.6,
+    "BICYCLE": 0.3,
+    "DEFAULT": 1.0,
+}

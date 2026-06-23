@@ -81,20 +81,20 @@ export function ZoneBar({ zones, topN = 12, loading = false, className = "", onZ
         >
           <CartesianGrid
             strokeDasharray="3 3"
-            stroke="rgba(255,255,255,0.04)"
+            stroke="rgba(128,128,128,0.15)"
             horizontal={false}
           />
           <XAxis
             type="number"
-            tick={{ fill: "#94a3b8", fontSize: 11 }}
-            axisLine={{ stroke: "rgba(255,255,255,0.08)" }}
+            tick={{ fill: "#1F2937", fontSize: 11 }}
+            axisLine={{ stroke: "rgba(128,128,128,0.2)" }}
             tickLine={false}
             tickFormatter={(v: number) => v >= 1000 ? `${(v / 1000).toFixed(0)}K` : String(v)}
           />
           <YAxis
             type="category"
             dataKey="name"
-            tick={{ fill: "#e2e8f0", fontSize: 12, fontWeight: 500 }}
+            tick={{ fill: "#1F2937", fontSize: 12, fontWeight: 500 }}
             axisLine={false}
             tickLine={false}
             width={95}
@@ -102,12 +102,12 @@ export function ZoneBar({ zones, topN = 12, loading = false, className = "", onZ
           <Tooltip
             cursor={{ fill: "rgba(255,255,255,0.04)" }}
             contentStyle={{
-              background: "#0F1320",
-              border: "1px solid rgba(255,255,255,0.12)",
+              background: "var(--color-bg-surface)",
+              border: "1px solid var(--color-border-default)",
               borderRadius: "10px",
               fontSize: "13px",
-              color: "#F0F6FC",
-              boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
+              color: "var(--color-text-primary)",
+              boxShadow: "0 8px 32px rgba(0,0,0,0.2)",
             }}
             labelStyle={{ color: "#94a3b8", fontSize: "11px", marginBottom: "4px" }}
             formatter={(value: number) => [value.toLocaleString("en-IN"), "Violations"]}

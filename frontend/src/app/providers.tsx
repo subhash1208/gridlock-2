@@ -1,19 +1,30 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { AnimatePresence, motion } from "motion/react";
 import { useToastStore } from "@/stores/toastStore";
+import { useThemeStore } from "@/stores/themeStore";
 
 // ── Toast type → Tailwind class map ──────────────────────────────────────────
 
 const typeStyles: Record<"info" | "warning" | "error" | "success", string> = {
-  info: "border-blue-500/40 bg-blue-500/10 text-blue-300",
-  warning: "border-amber-500/40 bg-amber-500/10 text-amber-300",
-  error: "border-red-500/40 bg-red-500/10 text-red-300",
-  success: "border-green-500/40 bg-green-500/10 text-green-300",
+  info: "border-blue-500/40 bg-blue-500/10 text-blue-600 dark:text-blue-300",
+  warning: "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300",
+  error: "border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-300",
+  success: "border-green-500/40 bg-green-500/10 text-green-600 dark:text-green-300",
 };
+
+// ── Theme syncer ──────────────────────────────────────────────────────────────
+
+function ThemeSync() {
+  const theme = useThemeStore((s) => s.theme);
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+  }, [theme]);
+  return null;
+}
 
 // ── Provider tree ─────────────────────────────────────────────────────────────
 
@@ -33,9 +44,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <ThemeSync />
       {children}
       <ToastContainer />
-      <ReactQueryDevtools initialIsOpen={false} />
+      {process.env.NODE_ENV === "development" && <ReactQueryDevtools initialIsOpen={false} />}
     </QueryClientProvider>
   );
 }
@@ -43,7 +55,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
 // ── Animated toast container (bottom-right) ───────────────────────────────────
 
 function ToastContainer() {
-  const { toasts, removeToast } = useToastStore();
+  const { toasts, removeToast, clearAll } = useToastStore();
 
   return (
     <div
@@ -51,6 +63,14 @@ function ToastContainer() {
       role="region"
       aria-label="Notifications"
     >
+      {toasts.length > 1 && (
+        <button
+          onClick={clearAll}
+          className="self-end rounded-md bg-[var(--color-bg-surface)] border border-[var(--color-border-default)] px-2.5 py-1 text-[10px] font-semibold text-[var(--color-text-muted)] shadow-md transition-all hover:text-[var(--color-text-primary)] hover:border-[var(--color-border-strong)]"
+        >
+          Clear all
+        </button>
+      )}
       <AnimatePresence>
         {toasts.map((toast) => (
           <motion.div

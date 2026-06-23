@@ -143,7 +143,7 @@ export const FIRE_GRADIENT: [number, number, number, number][] = [
 // ── API pagination defaults ────────────────────────────────────────────────────
 
 export const DEFAULT_MIN_CLUSTER_COUNT = 5;
-export const ALERT_POLL_INTERVAL_MS = 30_000; // 30 seconds
+export const ALERT_POLL_INTERVAL_MS = 60_000; // 60 seconds
 
 // ── Chart colour palette ──────────────────────────────────────────────────────
 

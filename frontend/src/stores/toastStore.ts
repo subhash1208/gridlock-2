@@ -11,6 +11,7 @@ interface ToastState {
   toasts: Toast[];
   addToast: (toast: Omit<Toast, 'id'>) => void;
   removeToast: (id: string) => void;
+  clearAll: () => void;
 }
 
 export const useToastStore = create<ToastState>((set) => ({
@@ -23,4 +24,5 @@ export const useToastStore = create<ToastState>((set) => ({
     }, 5000);
   },
   removeToast: (id) => set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })),
+  clearAll: () => set({ toasts: [] }),
 }));

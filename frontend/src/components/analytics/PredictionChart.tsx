@@ -101,7 +101,7 @@ export function PredictionChart() {
             94% daily accuracy · 54 zones · ML ensemble
           </span>
         </div>
-        <p className="text-[12px] text-slate-300">Predicted violations for tomorrow per zone — enables preemptive officer deployment before violations peak.</p>
+        <p className="text-[12px] text-[var(--color-text-muted)]">Predicted violations for tomorrow per zone — enables preemptive officer deployment before violations peak.</p>
       </CardHeader>
       <CardContent className="flex-1">
         <ResponsiveContainer width="100%" height="100%" minHeight={180}>
@@ -113,34 +113,34 @@ export function PredictionChart() {
           >
             <CartesianGrid
               strokeDasharray="3 3"
-              stroke="rgba(255,255,255,0.04)"
+              stroke="var(--color-border-subtle)"
               horizontal={false}
             />
             <XAxis
               type="number"
-              tick={{ fill: "#94a3b8", fontSize: 11 }}
-              axisLine={{ stroke: "rgba(255,255,255,0.08)" }}
+              tick={{ fill: "#1F2937", fontSize: 11 }}
+              axisLine={{ stroke: "var(--color-border-default)" }}
               tickLine={false}
             />
             <YAxis
               type="category"
               dataKey="name"
-              tick={{ fill: "#e2e8f0", fontSize: 12, fontWeight: 500 }}
+              tick={{ fill: "#111827", fontSize: 12, fontWeight: 500 }}
               axisLine={false}
               tickLine={false}
               width={95}
             />
             <Tooltip
-              cursor={{ fill: "rgba(255,255,255,0.04)" }}
+              cursor={{ fill: "rgba(124,58,237,0.06)" }}
               contentStyle={{
-                background: "#0F1320",
-                border: "1px solid rgba(255,255,255,0.12)",
+                background: "var(--color-bg-surface)",
+                border: "1px solid var(--color-border-default)",
                 borderRadius: "10px",
                 fontSize: "13px",
-                color: "#F0F6FC",
-                boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
+                color: "var(--color-text-primary)",
+                boxShadow: "0 8px 32px rgba(0,0,0,0.2)",
               }}
-              labelStyle={{ color: "#94a3b8", fontSize: "11px", marginBottom: "4px" }}
+              labelStyle={{ color: "var(--color-text-muted)", fontSize: "11px", marginBottom: "4px" }}
               formatter={(value: number) => [value.toLocaleString("en-IN"), "Predicted violations"]}
             />
             <Bar

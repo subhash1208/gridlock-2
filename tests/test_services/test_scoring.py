@@ -46,6 +46,10 @@ def scoring_df() -> pd.DataFrame:
         "is_weekend": rng.choice([True, False], n),
         "violation_type_list": [["WRONG PARKING"]] * n,
         "h3_cell": ["dummy"] * n,
+        "vehicle_type": rng.choice(["Car", "Two Wheeler", "Auto"], n),
+        "created_datetime": pd.date_range(
+            "2024-01-01", periods=n, freq="3h", tz="Asia/Kolkata"
+        ),
     })
 
 

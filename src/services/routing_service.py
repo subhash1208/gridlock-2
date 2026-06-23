@@ -13,6 +13,7 @@ from typing import Any
 import pandas as pd
 import yaml
 
+from src.core.types import OfficerSchedule, PatrolScheduleResult, PatrolSlot as PatrolScheduleSlot
 from src.ml.routing import (
     DEFAULT_N_OFFICERS,
     DEFAULT_SHIFT_HOURS,
@@ -68,7 +69,7 @@ class RoutingService:
         n_officers: int = DEFAULT_N_OFFICERS,
         shift_start: int = DEFAULT_SHIFT_START,
         shift_hours: int = DEFAULT_SHIFT_HOURS,
-    ) -> dict[str, Any]:
+    ) -> PatrolScheduleResult:
         """Generate an optimal patrol schedule for a single shift.
 
         Args:
@@ -101,7 +102,7 @@ class RoutingService:
         """
         if self._zone_stats.empty:
             logger.warning("Zone stats unavailable — returning empty schedule")
-            return {"officers": [], "coverage_pct": 0.0, "total_savings_inr": 0}
+            return PatrolScheduleResult(officers=[], coverage_pct=0.0, total_savings_inr=0)
 
         slot_duration: int = self._cfg.get("slot_duration_hours", 2)
 
@@ -119,9 +120,9 @@ class RoutingService:
         covered_zones: set[str] = set()
         total_savings = 0
         for officer in officer_schedules:
-            for slot in officer["schedule"]:
-                covered_zones.add(slot["zone"])
-                total_savings += slot["expected_savings_inr"]
+            for slot in officer.schedule:
+                covered_zones.add(slot.zone)
+                total_savings += slot.expected_savings_inr
 
         coverage_pct = round(len(covered_zones) / max(len(all_zones), 1) * 100, 1)
 
@@ -131,11 +132,11 @@ class RoutingService:
             coverage_pct,
             total_savings,
         )
-        return {
-            "officers": officer_schedules,
-            "coverage_pct": coverage_pct,
-            "total_savings_inr": total_savings,
-        }
+        return PatrolScheduleResult(
+            officers=list(officer_schedules),
+            coverage_pct=coverage_pct,
+            total_savings_inr=total_savings,
+        )
 
 
 # ---------------------------------------------------------------------------

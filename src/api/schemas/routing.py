@@ -49,3 +49,12 @@ class ScheduleResponse(BaseModel):
         description="Aggregate expected fine savings across all officers (INR)",
         ge=0,
     )
+
+
+class OsrmRouteResponse(BaseModel):
+    """Response for GET /api/v1/routing/osrm."""
+
+    geojson: dict = Field(..., description="GeoJSON LineString of the route")
+    total_distance_km: float = Field(..., ge=0.0)
+    total_duration_min: float = Field(..., ge=0.0)
+    zones_resolved: list[str] = Field(..., description="Zones successfully resolved to centroids")

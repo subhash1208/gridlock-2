@@ -6,6 +6,8 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import type { ZoneItem } from "@/types/api";
 
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
 interface AIChatPanelProps {
   zones: ZoneItem[];
   onFilterChange: (params: Record<string, unknown>) => void;
@@ -18,75 +20,48 @@ interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   text: string;
-  thinkingPhases?: string[];
-  isThinking?: boolean;
+  thinking?: string[];
 }
 
-const THINKING_PHASES = [
-  "Analyzing query",
-  "Searching 289,839 records",
-  "Identifying relevant zones",
-  "Computing spatial clusters",
-  "Cross-referencing temporal patterns",
-  "Evaluating congestion scores",
-  "Ranking by severity",
-  "Comparing historical trends",
-  "Checking displacement models",
-  "Generating insights",
-];
+// ── Collapsible thinking (persisted after stream) ────────────────────────────
 
-// ── Typewriter hint ──────────────────────────────────────────────────────────
-
-const HINTS = [
-  "Show worst zones on Tuesdays",
-  "Which zone needs most officers?",
-  "What are those circles on the map?",
-  "What caused the drop in week 15?",
-  "Simulate 3 officers in Shivajinagar",
-];
-
-function TypewriterHint() {
-  const [text, setText] = useState("");
-  const [hintIdx, setHintIdx] = useState(0);
-  const phaseRef = useRef<"typing" | "pausing" | "erasing">("typing");
-  const charRef = useRef(0);
-
-  useEffect(() => {
-    const hint = HINTS[hintIdx];
-    phaseRef.current = "typing";
-    charRef.current = 0;
-    setText("");
-
-    const timer = setInterval(() => {
-      if (phaseRef.current === "typing") {
-        charRef.current++;
-        setText(hint.slice(0, charRef.current));
-        if (charRef.current >= hint.length) {
-          phaseRef.current = "pausing";
-          setTimeout(() => { phaseRef.current = "erasing"; }, 2000);
-        }
-      } else if (phaseRef.current === "erasing") {
-        charRef.current--;
-        setText(hint.slice(0, charRef.current));
-        if (charRef.current <= 0) {
-          clearInterval(timer);
-          setHintIdx((prev) => (prev + 1) % HINTS.length);
-        }
-      }
-    }, 45);
-    return () => clearInterval(timer);
-  }, [hintIdx]);
-
+function CollapsibleThinking({ steps }: { steps: string[] }) {
+  const [open, setOpen] = useState(false);
   return (
-    <span className="text-[13px] text-slate-200">
-      {text}<span className="ml-0.5 inline-block h-4 w-0.5 animate-pulse bg-violet-400" />
-    </span>
+    <div className="mb-1.5">
+      <button
+        onClick={() => setOpen(!open)}
+        className="flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-raised)] hover:text-[var(--color-text-secondary)]"
+      >
+        <span>{open ? "▾" : "▸"}</span>
+        <span>💭 Thought · {steps.length} steps</span>
+      </button>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: "auto" }}
+          exit={{ opacity: 0, height: 0 }}
+          className="ml-2 mt-1 rounded-lg border border-violet-500/10 bg-violet-950/20 px-3 py-2"
+        >
+          <div className="space-y-0.5 text-[11px]">
+            {steps.map((step, i) => (
+              <div key={i} className={step.startsWith("✓") ? "text-green-500" : step.startsWith("🔧") ? "text-amber-500" : "italic text-[var(--color-text-muted)]"}>
+                {step}
+              </div>
+            ))}
+          </div>
+        </motion.div>
+      )}
+    </div>
   );
 }
 
 // ── Thinking animation component ─────────────────────────────────────────────
 
-function ThinkingBlock({ phases, currentIdx }: { phases: string[]; currentIdx: number }) {
+function ThinkingBlock({ phases }: { phases: string[] }) {
+  const reasoning = phases.filter(p => !p.startsWith("🔧") && !p.startsWith("✓"));
+  const actions = phases.filter(p => p.startsWith("🔧") || p.startsWith("✓"));
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
@@ -95,62 +70,49 @@ function ThinkingBlock({ phases, currentIdx }: { phases: string[]; currentIdx: n
       transition={{ duration: 0.25 }}
       className="rounded-xl border border-violet-500/20 bg-violet-950/30 px-3.5 py-2.5"
     >
-      <div className="mb-2 flex items-center gap-1.5">
-        <Loader2 className="h-3 w-3 animate-spin text-violet-400" />
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-violet-300">
-          Analyzing
-        </span>
-      </div>
-      <div className="space-y-1 font-mono text-[11px]">
-        {phases.slice(0, currentIdx + 1).map((phase, i) => (
-          <motion.div
-            key={i}
-            initial={{ opacity: 0, x: -6 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.15 }}
-            className="flex items-center gap-1.5"
-          >
-            <span className={`inline-block h-1.5 w-1.5 rounded-full ${
-              i < currentIdx ? "bg-emerald-400" : "animate-pulse bg-violet-400"
-            }`} />
-            <span className={i < currentIdx ? "text-slate-500" : "text-slate-300"}>
-              {phase}
-            </span>
-          </motion.div>
-        ))}
-      </div>
-    </motion.div>
-  );
-}
-
-// ── Typewriter text component ────────────────────────────────────────────────
-
-function TypewriterText({ text, speed = 12 }: { text: string; speed?: number }) {
-  const [displayed, setDisplayed] = useState("");
-  const idxRef = useRef(0);
-
-  useEffect(() => {
-    idxRef.current = 0;
-    setDisplayed("");
-    const timer = setInterval(() => {
-      idxRef.current += 2; // 2 chars at a time for speed
-      if (idxRef.current >= text.length) {
-        setDisplayed(text);
-        clearInterval(timer);
-      } else {
-        setDisplayed(text.slice(0, idxRef.current));
-      }
-    }, speed);
-    return () => clearInterval(timer);
-  }, [text, speed]);
-
-  return (
-    <span>
-      {displayed}
-      {displayed.length < text.length && (
-        <span className="ml-0.5 inline-block h-3.5 w-0.5 animate-pulse bg-violet-400" />
+      {/* Reasoning section */}
+      {reasoning.length > 0 && (
+        <div className="mb-2">
+          <div className="mb-1 flex items-center gap-1.5">
+            <Loader2 className="h-3 w-3 animate-spin text-violet-400" />
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-violet-300">Reasoning</span>
+          </div>
+          <div className="ml-4 border-l border-violet-500/20 pl-3 text-[11px] italic text-[var(--color-text-muted)]">
+            {reasoning.map((line, i) => (
+              <motion.p key={`r-${i}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.1 }}>
+                {line}
+              </motion.p>
+            ))}
+          </div>
+        </div>
       )}
-    </span>
+
+      {/* Actions section */}
+      {actions.length > 0 && (
+        <div>
+          {reasoning.length > 0 && <div className="my-1.5 border-t border-violet-500/10" />}
+          <div className="space-y-0.5 font-mono text-[11px]">
+            {actions.map((step, i) => (
+              <motion.div key={`a-${i}`} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.12 }}>
+                {step.startsWith("✓") ? (
+                  <span className="text-green-400">{step}</span>
+                ) : (
+                  <span className="text-amber-300">{step}</span>
+                )}
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Fallback if only loading and no content yet */}
+      {reasoning.length === 0 && actions.length === 0 && (
+        <div className="flex items-center gap-1.5">
+          <Loader2 className="h-3 w-3 animate-spin text-violet-400" />
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-violet-300">Thinking</span>
+        </div>
+      )}
+    </motion.div>
   );
 }
 
@@ -168,13 +130,23 @@ export function AIChatPanel({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [thinkingIdx, setThinkingIdx] = useState(0);
+  const [thinkingSteps, setThinkingSteps] = useState<string[]>([]);
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  // Auto-scroll
+  // Auto-clear conversation when chat window is closed
+  const closeChat = () => {
+    setIsOpen(false);
+    setMessages([]);
+    setThinkingSteps([]);
+    setInput("");
+  };
+
+  // Check if conversation is getting long (8+ messages = 4 exchanges)
+  const isNearLimit = messages.length >= 8;
+
   useEffect(() => {
     if (isOpen) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, isOpen, thinkingIdx]);
+  }, [messages, isOpen, thinkingSteps]);
 
   const sendMessage = useCallback(async (text: string) => {
     if (!text.trim() || isLoading) return;
@@ -182,50 +154,89 @@ export function AIChatPanel({
     const userMsg: ChatMessage = { id: `u-${Date.now()}`, role: "user", text };
     setMessages((prev) => [...prev, userMsg]);
     setIsLoading(true);
-    setThinkingIdx(0);
+    setThinkingSteps([]);
 
-    // Animate thinking phases
-    const thinkingInterval = setInterval(() => {
-      setThinkingIdx((prev) => {
-        if (prev >= THINKING_PHASES.length - 1) {
-          clearInterval(thinkingInterval);
-          return prev;
-        }
-        return prev + 1;
-      });
-    }, 380);
+    const assistantId = `a-${Date.now()}`;
+    let assistantText = "";
 
     try {
-      const res = await fetch("/api/chat", {
+      const res = await fetch(`${API_BASE}/api/v1/chat/stream`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: [...messages, userMsg].map((m) => ({ role: m.role, content: m.text })) }),
+        body: JSON.stringify({
+          message: text,
+          history: messages.map((m) => ({ role: m.role, content: m.text })),
+        }),
       });
-      const data = await res.json();
 
-      clearInterval(thinkingInterval);
+      if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
 
-      // Small delay after thinking completes before showing answer
-      await new Promise((r) => setTimeout(r, 400));
+      // Seed assistant message so it appears immediately
+      setMessages((prev) => [...prev, { id: assistantId, role: "assistant", text: "" }]);
 
-      const assistantMsg: ChatMessage = {
-        id: `a-${Date.now()}`,
-        role: "assistant",
-        text: data.reply || "I don't have information about that.",
-      };
-      setMessages((prev) => [...prev, assistantMsg]);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? ""; // keep incomplete last line
+
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          let event: Record<string, unknown>;
+          try {
+            event = JSON.parse(line.slice(6));
+          } catch {
+            continue;
+          }
+
+          if (event.type === "thinking") {
+            setThinkingSteps((prev) => [...prev, event.text as string]);
+          } else if (event.type === "token") {
+            assistantText += event.text as string;
+            // Strip <think>...</think> and <tool_code>...</tool_output> blocks from displayed text
+            const cleaned = assistantText
+              .replace(/<think>[\s\S]*?<\/think>\s*/g, "")
+              .replace(/<tool_code>[\s\S]*?<\/tool_output>\s*/g, "")
+              .replace(/<think>[\s\S]*/g, "")
+              .replace(/<tool_code>[\s\S]*/g, "")
+              .trim();
+            setMessages((prev) =>
+              prev.map((m) => (m.id === assistantId ? { ...m, text: cleaned } : m))
+            );
+          } else if (event.type === "tool_call") {
+            const args = JSON.stringify(event.args).slice(0, 40);
+            setThinkingSteps((prev) => [...prev, `🔧 ${event.name}(${args}...)`]);
+          } else if (event.type === "tool_result") {
+            setThinkingSteps((prev) => [...prev, `✓ ${event.name} returned data`]);
+          } else if (event.type === "action") {
+            if (event.action === "fly_to") onFlyTo(event.payload as { latitude: number; longitude: number });
+            else if (event.action === "pin_drop") onPinDrop(event.payload as { lat: number; lon: number; label: string });
+          } else if (event.type === "done") {
+            const savedSteps = [...thinkingSteps];
+            setMessages((prev) =>
+              prev.map((m) => (m.id === assistantId ? { ...m, thinking: savedSteps } : m))
+            );
+            setThinkingSteps([]);
+            setIsLoading(false);
+          }
+        }
+      }
     } catch {
-      clearInterval(thinkingInterval);
-      const errMsg: ChatMessage = {
-        id: `e-${Date.now()}`,
-        role: "assistant",
-        text: "Sorry, something went wrong. Please try again.",
-      };
-      setMessages((prev) => [...prev, errMsg]);
+      setMessages((prev) => [
+        ...prev,
+        { id: `e-${Date.now()}`, role: "assistant", text: "Sorry, something went wrong. Please try again." },
+      ]);
     } finally {
       setIsLoading(false);
+      setThinkingSteps([]);
     }
-  }, [isLoading, messages]);
+  }, [isLoading, messages, onFlyTo, onPinDrop]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -239,32 +250,30 @@ export function AIChatPanel({
       {/* ── Expanded panel ───────────────────────────────── */}
       {isOpen && (
         <div
-          className="mb-3 flex flex-col overflow-hidden rounded-2xl border border-white/10 shadow-2xl transition-all duration-300"
+          className="mb-3 flex flex-col overflow-hidden rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)]/95 shadow-2xl transition-all duration-300 backdrop-blur-2xl"
           style={{
             width: isMaximized ? "700px" : "420px",
             height: isMaximized ? "80vh" : "480px",
-            background: "rgba(8, 12, 20, 0.92)",
-            backdropFilter: "blur(24px)",
           }}
         >
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+          <div className="flex items-center justify-between border-b border-[var(--color-border-default)] px-4 py-3">
             <div className="flex items-center gap-2">
               <MessageCircle className="h-4 w-4 text-violet-400" />
-              <span className="text-xs font-semibold uppercase tracking-widest text-slate-300">
+              <span className="text-xs font-semibold uppercase tracking-widest text-[var(--color-text-secondary)]">
                 Namma Medha
               </span>
             </div>
             <div className="flex items-center gap-1">
               {messages.length > 0 && (
-                <button onClick={() => setMessages([])} className="rounded-md p-1 text-slate-500 hover:bg-red-500/20 hover:text-red-400 mr-1" aria-label="Clear">
+                <button onClick={() => setMessages([])} className="rounded-md p-1 text-[var(--color-text-muted)] hover:bg-red-500/20 hover:text-red-400 mr-1" aria-label="Clear">
                   <Trash2 className="h-4 w-4" />
                 </button>
               )}
-              <button onClick={() => setIsMaximized(!isMaximized)} className="rounded-md p-1 text-slate-500 hover:bg-white/10 hover:text-white" aria-label="Resize">
+              <button onClick={() => setIsMaximized(!isMaximized)} className="rounded-md p-1 text-[var(--color-text-muted)] hover:bg-[var(--color-bg-raised)] hover:text-[var(--color-text-primary)]" aria-label="Resize">
                 {isMaximized ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
               </button>
-              <button onClick={() => setIsOpen(false)} className="rounded-md p-1 text-slate-500 hover:bg-white/10 hover:text-white" aria-label="Close">
+              <button onClick={closeChat} className="rounded-md p-1 text-[var(--color-text-muted)] hover:bg-[var(--color-bg-raised)] hover:text-[var(--color-text-primary)]" aria-label="Close">
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -274,12 +283,12 @@ export function AIChatPanel({
           <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
             {messages.length === 0 && !isLoading && (
               <div className="space-y-1.5 pt-2">
-                <p className="text-[11px] text-slate-500">Try asking:</p>
+                <p className="text-[11px] text-[var(--color-text-muted)]">Try asking:</p>
                 {["What's the worst zone?", "What are those circles?", "Predict tomorrow's violations"].map((hint) => (
                   <button
                     key={hint}
                     onClick={() => sendMessage(hint)}
-                    className="block w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2.5 text-left text-[13px] text-slate-300 hover:border-violet-500/50 hover:bg-violet-500/20 hover:text-white transition-colors"
+                    className="block w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-raised)]/50 px-3 py-2.5 text-left text-[13px] text-[var(--color-text-secondary)] hover:border-violet-500/50 hover:bg-violet-500/20 hover:text-[var(--color-text-primary)] transition-colors"
                   >
                     &ldquo;{hint}&rdquo;
                   </button>
@@ -301,8 +310,18 @@ export function AIChatPanel({
                       {m.text}
                     </span>
                   ) : (
-                    <div className="max-w-[85%] rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2.5 text-[14px] leading-relaxed text-slate-100 shadow-sm">
-                      <TypewriterText text={m.text} speed={10} />
+                    <div className="max-w-[85%]">
+                      {m.thinking && m.thinking.length > 0 && (
+                        <CollapsibleThinking steps={m.thinking} />
+                      )}
+                      <div className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-raised)] px-3.5 py-2.5 text-[14px] leading-relaxed text-[var(--color-text-primary)] shadow-sm whitespace-pre-wrap">
+                        {m.text || (
+                          <span className="flex items-center gap-2 text-[var(--color-text-muted)] italic text-[13px]">
+                            <span className="inline-block h-2 w-2 rounded-full bg-violet-400 animate-pulse" />
+                            Thinking...
+                          </span>
+                        )}
+                      </div>
                     </div>
                   )}
                 </motion.div>
@@ -311,8 +330,8 @@ export function AIChatPanel({
 
             {/* Thinking animation — shows WHILE loading */}
             <AnimatePresence>
-              {isLoading && (
-                <ThinkingBlock phases={THINKING_PHASES} currentIdx={thinkingIdx} />
+              {isLoading && thinkingSteps.length > 0 && (
+                <ThinkingBlock phases={thinkingSteps} />
               )}
             </AnimatePresence>
 
@@ -320,12 +339,20 @@ export function AIChatPanel({
           </div>
 
           {/* Input */}
-          <form onSubmit={handleSubmit} className="flex gap-2 border-t border-white/10 p-3">
+          {/* Context limit warning */}
+          {isNearLimit && (
+            <div className="flex items-center justify-between border-t border-amber-500/20 bg-amber-500/10 px-4 py-2">
+              <p className="text-[11px] text-amber-400">Conversation is getting long — start fresh for best results</p>
+              <button onClick={() => setMessages([])} className="rounded-md bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold text-amber-400 hover:bg-amber-500/30">New Chat</button>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="flex gap-2 border-t border-[var(--color-border-default)] p-3">
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Ask about violations…"
-              className="flex-1 rounded-lg border border-white/20 bg-slate-800/50 px-3.5 py-2.5 text-[14px] font-medium text-white placeholder:text-slate-400 focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500"
+              className="flex-1 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-raised)]/50 px-3.5 py-2.5 text-[14px] font-medium text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500"
             />
             <button
               type="submit"
@@ -343,21 +370,18 @@ export function AIChatPanel({
       {/* ── Collapsed pill ───────────────────────────────── */}
       {!isOpen && (
         <div className="flex flex-col items-center">
-          <div className="mb-0 min-w-[180px] rounded-lg border border-white/12 bg-[#131929] px-3 py-1.5 shadow-lg">
-            <TypewriterHint />
-          </div>
           <div className="relative -mb-4">
             <span className="text-6xl drop-shadow-lg">👮</span>
           </div>
           <button
             onClick={() => setIsOpen(true)}
-            className="relative z-10 flex items-center gap-3 rounded-full border-2 border-violet-500/40 bg-[#7C3AED]/20 px-7 py-4 font-semibold text-white shadow-2xl shadow-violet-500/20 transition-all hover:border-violet-500/70 hover:bg-[#7C3AED]/30 hover:scale-105"
+            className="relative z-10 flex items-center gap-3 rounded-full border-2 border-violet-500/40 bg-[var(--color-bg-surface)]/80 px-7 py-4 font-semibold text-[var(--color-text-primary)] shadow-2xl shadow-violet-500/20 transition-all hover:border-violet-500/70 hover:bg-[var(--color-bg-surface)] hover:scale-105"
             style={{ backdropFilter: "blur(24px)" }}
             aria-label="Open AI assistant"
             type="button"
           >
-            <MessageCircle className="h-6 w-6 text-violet-300" />
-            <span className="text-[15px] font-semibold text-white">Ask Namma Medha</span>
+            <MessageCircle className="h-6 w-6 text-violet-500" />
+            <span className="text-[15px] font-semibold text-[var(--color-text-primary)]">Ask Namma Medha</span>
           </button>
         </div>
       )}

@@ -13,6 +13,7 @@ from src.api.schemas.temporal import (
     TemporalResponse,
     TrendPoint,
 )
+from src.core.context import get_context
 
 logger = logging.getLogger(__name__)
 
@@ -29,23 +30,8 @@ _DAY_TO_ISO: dict[str, int] = {
     "Sunday": 7,
 }
 
-try:
-    from src.services.temporal_service import TemporalService  # type: ignore[import]
-    from src.data.loader import get_violations_df  # type: ignore[import]
-
-    _temporal_service: TemporalService | None = TemporalService(get_violations_df())
-except Exception as _exc:
-    logger.warning("TemporalService not available — temporal endpoints will return stubs: %s", _exc)
-    _temporal_service = None  # type: ignore[assignment]
-
-
-def _get_service() -> TemporalService | None:
-    """Return the temporal service instance.
-
-    Returns:
-        TemporalService if available, else None.
-    """
-    return _temporal_service
+def _get_service():
+    return get_context().temporal_service
 
 
 def _df_to_heatmap_cells(heatmap_df: pd.DataFrame) -> list[HeatmapCell]:

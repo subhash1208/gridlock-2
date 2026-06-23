@@ -7,28 +7,14 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from src.api.schemas.forecast import EmergingHotspot, ForecastResponse
+from src.core.context import get_context
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["forecast"])
 
-try:
-    from src.services.forecast_service import ForecastService  # type: ignore[import]
-    from src.data.loader import get_violations_df  # type: ignore[import]
-
-    _forecast_service: ForecastService | None = ForecastService(get_violations_df())
-except Exception as _exc:
-    logger.warning("ForecastService not available — forecast endpoints will return stubs: %s", _exc)
-    _forecast_service = None  # type: ignore[assignment]
-
-
-def _get_service() -> ForecastService | None:
-    """Return the forecast service instance.
-
-    Returns:
-        ForecastService if available, else None.
-    """
-    return _forecast_service
+def _get_service():
+    return get_context().forecast_service
 
 
 @router.get(
@@ -57,6 +43,12 @@ async def get_emerging_hotspots(
         return []
 
     try:
+        # Return precomputed cache if available
+        from src.core.context import get_context as _get_ctx
+        ctx = _get_ctx()
+        if ctx.emerging_hotspots_cache is not None:
+            return ctx.emerging_hotspots_cache[:top_n]
+
         from src.utils.geo import h3_to_lat_lon
         raw_df = service.detect_emerging_hotspots()
         if raw_df.empty:

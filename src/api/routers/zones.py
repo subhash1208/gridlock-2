@@ -8,33 +8,19 @@ import logging
 from fastapi import APIRouter, HTTPException, status
 
 from src.api.schemas.common import ZoneItem
+from src.core.context import get_context
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["zones"])
 
-try:
-    from src.data.loader import get_violations_df  # type: ignore[import]
-
-    _loader_available: bool = True
-except ImportError:
-    logger.warning("Data loader not available — zone endpoints will return stubs")
-    _loader_available = False
-
-
 def _compute_zones() -> list[dict]:
     """Aggregate violation counts per police station zone (sync, CPU-bound).
-
-    Runs pandas groupby on the loaded DataFrame.  Called via
-    ``asyncio.to_thread`` from the async endpoint to avoid blocking the
-    event loop.
 
     Returns:
         List of zone summary dicts with keys: zone, violation_count, lat, lon.
     """
-    from src.data.loader import get_violations_df  # noqa: PLC0415
-
-    df = get_violations_df()
+    df = get_context().df
     if df is None or df.empty:
         return []
 
@@ -65,16 +51,9 @@ def _compute_zones() -> list[dict]:
 async def list_zones() -> list[ZoneItem]:
     """Return all police station zones aggregated with violation statistics.
 
-    The pandas aggregation runs in a thread pool via ``asyncio.to_thread``
-    so it does not block the async event loop.
-
     Returns:
         List of :class:`ZoneItem` zone summaries ordered by violation count descending.
     """
-    if not _loader_available:
-        logger.info("Data loader not ready — returning empty zone list")
-        return []
-
     try:
         records = await asyncio.to_thread(_compute_zones)
         return records  # type: ignore[return-value]

@@ -27,6 +27,12 @@ class CongestionSummary(BaseModel):
     total_economic_cost_daily_inr: float = Field(..., ge=0)
     zones_analyzed: int = Field(..., ge=0)
     worst_zones: list[ZoneCongestion] = Field(default_factory=list)
+    vehicle_hours_saved_potential: float = Field(default=0.0, ge=0)
+    co2_idle_daily_kg: float = Field(default=0.0, ge=0)
+    co2_saved_potential_kg: float = Field(default=0.0, ge=0)
+    unnamed_blind_spot_pct: float = Field(default=0.0, ge=0)
+    critical_zones: int = Field(default=0, ge=0)
+    high_zones: int = Field(default=0, ge=0)
 
 
 class SimulationRequest(BaseModel):
@@ -36,13 +42,35 @@ class SimulationRequest(BaseModel):
     reduction_pct: float = Field(..., ge=0, le=100, description="Enforcement reduction percentage")
 
 
+class RecoveryMetrics(BaseModel):
+    """Quantified recovery from enforcement intervention."""
+
+    capacity_recovered_vph: float = Field(
+        ..., ge=0,
+        description="Road capacity recovered in vehicles/hour after enforcement",
+    )
+    congestion_ratio_reduction: float = Field(
+        ..., ge=0,
+        description="Absolute reduction in congestion ratio (before - after)",
+    )
+    blockage_reduction_pct: float = Field(
+        ..., ge=0,
+        description="Reduction in lane blockage percentage points",
+    )
+    delay_reduction_minutes: float = Field(
+        ..., ge=0,
+        description="Per-vehicle delay reduction in minutes",
+    )
+
+
 class SimulationResponse(BaseModel):
-    """Response from enforcement simulation."""
+    """Response from enforcement simulation with explicit before/after/recovery."""
 
     zone: str
     reduction_pct: float
     before: ZoneCongestion
     after: ZoneCongestion
+    recovery: RecoveryMetrics
     vehicles_saved_daily: int = Field(..., ge=0)
     hours_saved_daily: float = Field(..., ge=0)
     cost_saved_daily_inr: float = Field(..., ge=0)

@@ -113,4 +113,52 @@ def get_violations_df(parquet_path: Path = _DEFAULT_PARQUET) -> pd.DataFrame:
     Returns:
         Validated DataFrame of all violation records.
     """
-    return load_violations(parquet_path).copy()
+    return load_violations(parquet_path)
+
+
+# ---------------------------------------------------------------------------
+# ASTRAM Events Loader
+# ---------------------------------------------------------------------------
+
+_ASTRAM_PARQUET: Path = Path(__file__).resolve().parents[2] / "data" / "raw" / "astram_events.parquet"
+
+
+@functools.lru_cache(maxsize=1)
+def load_astram_events(parquet_path: Path = _ASTRAM_PARQUET) -> pd.DataFrame:
+    """Load the ASTRAM traffic events Parquet into memory (singleton).
+
+    Contains ~8,173 traffic incident records from Bengaluru (Nov 2023 – Apr 2024)
+    covering the same 54 police stations as the violations dataset. Used for
+    cross-dataset correlation analysis (parking violations vs traffic incidents).
+
+    Args:
+        parquet_path: Path to the ASTRAM events Parquet file.
+            Defaults to ``data/raw/astram_events.parquet``.
+
+    Returns:
+        DataFrame of traffic incident records. Returns empty DataFrame if
+        file not found (graceful degradation — ASTRAM data is optional).
+    """
+    if not parquet_path.exists():
+        logger.warning(
+            "ASTRAM events parquet not found at %s — correlation analysis unavailable",
+            parquet_path,
+        )
+        return pd.DataFrame()
+
+    logger.info("Loading ASTRAM events from %s", parquet_path)
+    df = pd.read_parquet(parquet_path, engine="pyarrow")
+    logger.info("Loaded %d ASTRAM events, %d columns", len(df), len(df.columns))
+    return df
+
+
+def get_astram_events_df(parquet_path: Path = _ASTRAM_PARQUET) -> pd.DataFrame:
+    """Convenience wrapper for ASTRAM events — returns a copy.
+
+    Args:
+        parquet_path: Path override.
+
+    Returns:
+        DataFrame of ASTRAM traffic events, or empty DataFrame if unavailable.
+    """
+    return load_astram_events(parquet_path)

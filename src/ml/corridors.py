@@ -14,6 +14,8 @@ import math
 import networkx as nx
 import pandas as pd
 
+from src.core.types import CorridorResult
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -180,7 +182,7 @@ def extract_linear_chains(
 def detect_corridors(
     graph: nx.Graph,
     top_n: int = 5,
-) -> list[dict]:
+) -> list[CorridorResult]:
     """Detect congestion corridors — connected high-violation paths.
 
     Combines two strategies:
@@ -198,18 +200,7 @@ def detect_corridors(
         top_n: Maximum number of corridors to return.
 
     Returns:
-        List of corridor dicts sorted by total_violations descending, each
-        with schema::
-
-            {
-                "corridor_id": int,
-                "name": str,            # "<first_zone> → <last_zone> Corridor"
-                "zones": list[str],
-                "total_violations": int,
-                "length_km": float,
-                "vehicles_affected_daily": int,
-                "congestion_cost_daily_inr": int,
-            }
+        List of CorridorResult instances sorted by total_violations descending.
     """
     if graph.number_of_nodes() == 0:
         return []
@@ -260,15 +251,22 @@ def detect_corridors(
     # --- Rank and deduplicate ---
     candidates.sort(key=lambda c: c["total_violations"], reverse=True)
 
-    final: list[dict] = []
+    final: list[CorridorResult] = []
     used_zones: set[str] = set()
 
     for corr in candidates:
         zone_set = set(corr["zones"])
         if not zone_set.issubset(used_zones):
-            corr["corridor_id"] = len(final) + 1
-            corr["name"] = f"{corr['zones'][0]} → {corr['zones'][-1]} Corridor"
-            final.append(corr)
+            corridor_id = len(final) + 1
+            final.append(CorridorResult(
+                corridor_id=corridor_id,
+                name=f"{corr['zones'][0]} → {corr['zones'][-1]} Corridor",
+                zones=corr["zones"],
+                total_violations=corr["total_violations"],
+                length_km=corr["length_km"],
+                vehicles_affected_daily=corr["vehicles_affected_daily"],
+                congestion_cost_daily_inr=corr["congestion_cost_daily_inr"],
+            ))
             used_zones.update(zone_set)
         if len(final) >= top_n:
             break

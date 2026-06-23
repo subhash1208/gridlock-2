@@ -55,7 +55,7 @@ export function TimeSlider({ onHourChange }: TimeSliderProps) {
   const display12 = hour % 12 === 0 ? 12 : hour % 12;
 
   return (
-    <div className="flex items-center gap-3 border-t border-white/10 bg-[#080C14] px-4 py-2">
+    <div className="flex items-center gap-3 border-t border-[var(--color-border-default)] bg-[var(--color-bg-base)] px-4 py-2">
       {/* Play / Pause */}
       <button
         onClick={() => setPlaying((p) => !p)}

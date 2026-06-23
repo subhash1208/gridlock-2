@@ -41,6 +41,11 @@ async def get_anomalous_zones() -> AnomalousZonesResponse:
             detail="Anomaly service initializing — please retry.",
         )
     try:
+        # Return precomputed cache if available
+        ctx = get_context()
+        if ctx.anomaly_zones_cache is not None:
+            return ctx.anomaly_zones_cache
+
         from src.ml.anomaly import detect_anomalous_zones
         zone_stats = scoring.compute_cis()
         result_df = detect_anomalous_zones(zone_stats)
@@ -193,6 +198,10 @@ async def get_compound_zones(
             detail="Anomaly service initializing — please retry.",
         )
     try:
+        # Return precomputed cache if available
+        if ctx.compound_zones_cache is not None:
+            return ctx.compound_zones_cache
+
         from src.data.loader import get_astram_events_df
         from src.ml.anomaly import detect_compound_zones
 

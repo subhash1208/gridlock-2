@@ -8,28 +8,14 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from src.api.schemas.alert import AlertItem, AlertResponse
+from src.core.context import get_context
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["alerts"])
 
-try:
-    from src.services.alert_service import AlertService  # type: ignore[import]
-    from src.data.loader import get_violations_df  # type: ignore[import]
-
-    _alert_service: AlertService | None = AlertService(get_violations_df())
-except Exception as _exc:
-    logger.warning("AlertService not available — alert endpoints will return stubs: %s", _exc)
-    _alert_service = None  # type: ignore[assignment]
-
-
-def _get_service() -> AlertService | None:
-    """Return the alert service instance.
-
-    Returns:
-        AlertService if available, else None.
-    """
-    return _alert_service
+def _get_service():
+    return get_context().alert_service
 
 
 def _severity_to_priority(severity: float) -> str:
@@ -104,20 +90,20 @@ async def get_15min_alerts(
     for d in alert_dicts:
         try:
             # Service returns IST-aware timestamps — convert to UTC for API consumers
-            ts_aware = datetime.fromisoformat(d["timestamp"])
+            ts_aware = datetime.fromisoformat(d.timestamp)
             ts_utc = ts_aware.astimezone(timezone.utc)
-            severity = float(d["severity"])
+            severity = float(d.severity)
             alert_items.append(
                 AlertItem(
-                    zone=d["zone"],
-                    count=int(d["count"]),
+                    zone=d.zone,
+                    count=int(d.count),
                     severity=severity,
                     timestamp=ts_utc,
                     priority=_severity_to_priority(severity),
                 )
             )
-        except (KeyError, ValueError):
-            logger.warning("Skipping malformed alert dict: %s", d)
+        except (ValueError, AttributeError):
+            logger.warning("Skipping malformed alert: %s", d)
             continue
 
     return AlertResponse(

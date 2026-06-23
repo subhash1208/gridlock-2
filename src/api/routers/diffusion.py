@@ -70,6 +70,10 @@ async def get_diffusion_forecast() -> DiffusionForecastResponse:
             detail="Diffusion service initializing — please retry.",
         )
     try:
+        # Return precomputed cache if available
+        if ctx.diffusion_cache is not None:
+            return ctx.diffusion_cache
+
         from src.ml.diffusion import train_diffusion_model, diffuse_step, build_adjacency_matrix
         zone_lats, zone_lons, hourly_intensity = _get_zone_arrays()
         result = train_diffusion_model(zone_lats, zone_lons, hourly_intensity)

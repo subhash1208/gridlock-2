@@ -202,7 +202,7 @@ export function HeatmapChart({
 
         {/* Floating tooltip */}
         {hoveredCell && (
-          <div className="pointer-events-none absolute right-2 top-2 z-10 rounded-lg border border-white/[0.12] bg-[#0F1320] px-3 py-2 text-[12px] shadow-xl">
+          <div className="pointer-events-none absolute right-2 top-2 z-10 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 py-2 text-[12px] shadow-xl">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               {DOW_LABELS[hoveredCell.day]} · {hourLabel(hoveredCell.hour)}
             </div>

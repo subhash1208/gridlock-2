@@ -12,6 +12,8 @@ import numpy as np
 import pandas as pd
 import statsmodels.api as sm
 
+from src.core.types import DiDResult, EnforcementEvent
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -29,7 +31,7 @@ CONTROL_DROP_THRESHOLD: float = 0.20  # Control zone must not drop >20% at inter
 def detect_enforcement_events(
     weekly_counts: pd.DataFrame,
     drop_threshold: float = DROP_THRESHOLD,
-) -> list[dict]:
+) -> list[EnforcementEvent]:
     """Find weeks where a zone dropped >drop_threshold vs rolling 4-week mean.
 
     For each zone, iterates over all weeks (starting from index MIN_PRE_WEEKS)
@@ -45,17 +47,9 @@ def detect_enforcement_events(
             event.  Default is 0.30 (30 % drop).
 
     Returns:
-        List of dicts, one per detected event::
-
-            {
-                "zone": str,
-                "intervention_week": int,   # week_number of the drop
-                "pre_mean": float,          # mean of 4 prior weeks
-                "post_count": int,          # actual count in drop week
-                "drop_pct": float,          # fractional drop (0–1)
-            }
+        List of EnforcementEvent instances, one per detected event.
     """
-    events: list[dict] = []
+    events: list[EnforcementEvent] = []
 
     for zone, grp in weekly_counts.groupby("zone"):
         grp_sorted = grp.sort_values("week_number").reset_index(drop=True)
@@ -71,15 +65,13 @@ def detect_enforcement_events(
             current = float(counts[i])
             drop_pct = (pre_mean - current) / pre_mean
             if drop_pct >= drop_threshold:
-                events.append(
-                    {
-                        "zone": str(zone),
-                        "intervention_week": int(weeks[i]),
-                        "pre_mean": round(pre_mean, 2),
-                        "post_count": int(current),
-                        "drop_pct": round(drop_pct, 4),
-                    }
-                )
+                events.append(EnforcementEvent(
+                    zone=str(zone),
+                    intervention_week=int(weeks[i]),
+                    pre_mean=round(pre_mean, 2),
+                    post_count=int(current),
+                    drop_pct=round(drop_pct, 4),
+                ))
 
     logger.info(
         "Detected %d enforcement event candidates (threshold=%.0f%%)",
@@ -198,7 +190,7 @@ def difference_in_differences(
     treatment_series: pd.Series,
     control_series: pd.Series,
     intervention_idx: int,
-) -> dict:
+) -> DiDResult:
     """Classic 2×2 DiD via OLS: violations ~ time_post + treated + time_post×treated.
 
     Builds a two-period panel from the treatment and control series, adds
@@ -220,16 +212,7 @@ def difference_in_differences(
             weeks intervention_idx…N-1 are post-period.
 
     Returns:
-        Dictionary with keys::
-
-            effect_pct    (float): ATT as % of pre-treatment mean.
-            p_value       (float): p-value for the interaction term.
-            confidence    (str):   "HIGH" (p<0.01) / "MEDIUM" (p<0.05) /
-                                   "LOW"  (p<0.10 or not significant).
-            coefficient   (float): Raw OLS interaction coefficient.
-            std_error     (float): Standard error of the interaction term.
-            pre_periods   (int):   Number of pre-intervention periods.
-            post_periods  (int):   Number of post-intervention periods.
+        DiDResult with ATT effect, p-value, confidence, and OLS diagnostics.
 
     Raises:
         ValueError: If OLS fitting fails (e.g. perfectly collinear data).
@@ -296,12 +279,12 @@ def difference_in_differences(
         pre_mean,
     )
 
-    return {
-        "effect_pct": round(effect_pct, 2),
-        "p_value": round(pval, 4),
-        "confidence": confidence,
-        "coefficient": round(coef, 4),
-        "std_error": round(std_err, 4),
-        "pre_periods": int(intervention_idx),
-        "post_periods": int(n - intervention_idx),
-    }
+    return DiDResult(
+        effect_pct=round(effect_pct, 2),
+        p_value=round(pval, 4),
+        confidence=confidence,
+        coefficient=round(coef, 4),
+        std_error=round(std_err, 4),
+        pre_periods=int(intervention_idx),
+        post_periods=int(n - intervention_idx),
+    )

@@ -1,13 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
 
-const inter = Inter({
+const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
   variable: "--font-inter",
   display: "swap",
-  weight: ["400", "500", "600", "700"],
 });
 
 const jetbrainsMono = JetBrains_Mono({
@@ -26,6 +25,10 @@ export const metadata: Metadata = {
   title: "Namma Traffic Lens — Bengaluru Parking Congestion Intelligence",
   description:
     "AI-powered parking congestion analytics for Bengaluru — hotspot detection, economic impact scoring, and enforcement optimization.",
+  icons: {
+    icon: "/logo.png",
+    apple: "/logo.png",
+  },
 };
 
 export default function RootLayout({
@@ -34,9 +37,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
+    <html lang="en" data-theme="dark" suppressHydrationWarning>
       <body
-        className={`${inter.variable} ${jetbrainsMono.variable} min-h-screen bg-[#080C14] text-[#F0F6FC] antialiased`}
+        className={`${plusJakarta.variable} ${plusJakarta.className} ${jetbrainsMono.variable} min-h-screen bg-[var(--color-bg-base)] text-[var(--color-text-primary)] antialiased`}
       >
         <Providers>{children}</Providers>
       </body>

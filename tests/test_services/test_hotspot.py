@@ -74,6 +74,7 @@ def clustered_df() -> pd.DataFrame:
                 # H3 aggregation centroids stay near the true cluster centre.
                 "h3_cell": f"H{tag}_{i:03d}",
                 "violation_type_list": ["WRONG PARKING"],
+                "vehicle_number": f"KA01{tag}B{i:04d}",
             })
 
     # Sparse noise — unique cells, scattered across Bengaluru bbox
@@ -89,6 +90,7 @@ def clustered_df() -> pd.DataFrame:
             "hour": int(rng.integers(0, 24)),
             "h3_cell": f"HN_{i:03d}",
             "violation_type_list": ["WRONG PARKING"],
+            "vehicle_number": f"KA01NB{i:04d}",
         })
 
     return pd.DataFrame(rows)
@@ -124,31 +126,27 @@ class TestHotspotService:
         )
 
     def test_hotspot_summary_schema(self, clustered_df: pd.DataFrame) -> None:
-        """get_hotspot_summary must return dicts with the required keys."""
+        """get_hotspot_summary must return HotspotCluster objects with required fields."""
         svc = HotspotService(clustered_df)
         svc.compute_clusters(min_cluster_size=10)
         summaries = svc.get_hotspot_summary()
         assert len(summaries) > 0, "Expected at least one non-noise cluster"
-        required_keys = {
-            "cluster_id",
-            "centroid_lat",
-            "centroid_lon",
-            "violation_count",
-            "severity",
-            "dominant_violation",
-            "zone",
-        }
         for item in summaries:
-            assert required_keys.issubset(set(item.keys())), (
-                f"Missing keys: {required_keys - set(item.keys())}"
-            )
+            assert hasattr(item, "cluster_id")
+            assert hasattr(item, "centroid")
+            assert hasattr(item.centroid, "lat")
+            assert hasattr(item.centroid, "lon")
+            assert hasattr(item, "violation_count")
+            assert hasattr(item, "severity")
+            assert hasattr(item, "dominant_violation")
+            assert hasattr(item, "police_station")
 
     def test_hotspot_summary_sorted_by_count(self, clustered_df: pd.DataFrame) -> None:
         """Summaries must be sorted by violation_count descending."""
         svc = HotspotService(clustered_df)
         svc.compute_clusters(min_cluster_size=10)
         summaries = svc.get_hotspot_summary()
-        counts = [s["violation_count"] for s in summaries]
+        counts = [s.violation_count for s in summaries]
         assert counts == sorted(counts, reverse=True)
 
     def test_severity_is_in_range(self, clustered_df: pd.DataFrame) -> None:
@@ -156,8 +154,8 @@ class TestHotspotService:
         svc = HotspotService(clustered_df)
         svc.compute_clusters(min_cluster_size=10)
         for item in svc.get_hotspot_summary():
-            assert 0.0 <= item["severity"] <= 1.0, (
-                f"severity {item['severity']} out of range for cluster {item['cluster_id']}"
+            assert 0.0 <= item.severity <= 1.0, (
+                f"severity {item.severity} out of range for cluster {item.cluster_id}"
             )
 
     def test_centroids_within_bengaluru_bbox(self, clustered_df: pd.DataFrame) -> None:
@@ -165,11 +163,11 @@ class TestHotspotService:
         svc = HotspotService(clustered_df)
         svc.compute_clusters(min_cluster_size=10)
         for item in svc.get_hotspot_summary():
-            assert 12.8 <= item["centroid_lat"] <= 13.2, (
-                f"centroid_lat {item['centroid_lat']} outside bbox"
+            assert 12.8 <= item.centroid.lat <= 13.2, (
+                f"centroid_lat {item.centroid.lat} outside bbox"
             )
-            assert 77.4 <= item["centroid_lon"] <= 77.8, (
-                f"centroid_lon {item['centroid_lon']} outside bbox"
+            assert 77.4 <= item.centroid.lon <= 77.8, (
+                f"centroid_lon {item.centroid.lon} outside bbox"
             )
 
     def test_summary_without_prior_compute_triggers_clustering(
@@ -187,20 +185,20 @@ class TestHotspotService:
         svc = HotspotService(clustered_df)
         svc.compute_clusters(min_cluster_size=10)
         for item in svc.get_hotspot_summary():
-            assert item["violation_count"] > 0
+            assert item.violation_count > 0
 
     def test_dominant_violation_is_string(self, clustered_df: pd.DataFrame) -> None:
         """dominant_violation must be a non-empty string."""
         svc = HotspotService(clustered_df)
         svc.compute_clusters(min_cluster_size=10)
         for item in svc.get_hotspot_summary():
-            assert isinstance(item["dominant_violation"], str)
-            assert len(item["dominant_violation"]) > 0
+            assert isinstance(item.dominant_violation, str)
+            assert len(item.dominant_violation) > 0
 
     def test_zone_is_string(self, clustered_df: pd.DataFrame) -> None:
-        """zone must be a non-empty string."""
+        """police_station must be a non-empty string."""
         svc = HotspotService(clustered_df)
         svc.compute_clusters(min_cluster_size=10)
         for item in svc.get_hotspot_summary():
-            assert isinstance(item["zone"], str)
-            assert len(item["zone"]) > 0
+            assert isinstance(item.police_station, str)
+            assert len(item.police_station) > 0

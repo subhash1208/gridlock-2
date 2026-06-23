@@ -55,7 +55,7 @@ export function KPICard({
   return (
     <Card
       className={cn(
-        "relative overflow-hidden border-white/[0.15] transition-shadow hover:shadow-card-hover",
+        "relative overflow-hidden border-[var(--color-border-default)] transition-shadow hover:shadow-card-hover",
         className,
       )}
     >
@@ -77,7 +77,7 @@ export function KPICard({
       </CardHeader>
 
       <CardContent>
-        <div className="animate-count-up text-[56px] font-bold leading-none tracking-tight tabular-nums font-mono text-[#F0F6FC]">
+        <div className="animate-count-up text-[56px] font-bold leading-none tracking-tight tabular-nums font-mono text-[var(--color-text-primary)]">
           {/* Formatted override (e.g. ₹1.49 Cr) takes priority */}
           {formattedValue ? (
             <span>{formattedValue}</span>
@@ -111,7 +111,7 @@ export function KPICard({
                 {trendLabel}
               </span>
             )}
-            {subtitle && <span className="text-[12px] text-[#9BACC8]">{subtitle}</span>}
+            {subtitle && <span className="text-[12px] text-[var(--color-text-muted)]">{subtitle}</span>}
           </div>
         )}
       </CardContent>

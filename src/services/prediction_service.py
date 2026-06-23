@@ -15,6 +15,7 @@ from typing import Any
 
 import pandas as pd
 
+from src.core.types import PredictionResult, ZoneHourPrediction
 from src.ml.prediction import (
     MODEL_PATH,
     build_prediction_features,
@@ -109,7 +110,7 @@ class PredictionService:
 
         return hourly_stats
 
-    def predict_tomorrow(self, target_dow: int = 2) -> dict[str, Any]:
+    def predict_tomorrow(self, target_dow: int = 2) -> PredictionResult:
         """Generate predictions for tomorrow.
 
         Args:
@@ -119,12 +120,12 @@ class PredictionService:
             Dict with date, day_of_week, predictions list, and model_metrics.
         """
         if not self._models:
-            return {
-                "date": "N/A",
-                "day_of_week": target_dow,
-                "predictions": [],
-                "model_metrics": {"rmse": 0, "r2": 0, "validation_samples": 0, "best_iterations": [], "n_seeds": 0, "n_features": 0},
-            }
+            return PredictionResult(
+                date="N/A",
+                day_of_week=str(target_dow),
+                predictions=[],
+                model_metrics={"rmse": 0, "r2": 0, "validation_samples": 0, "best_iterations": [], "n_seeds": 0, "n_features": 0},
+            )
 
         dow_names = {1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday",
                      5: "Friday", 6: "Saturday", 7: "Sunday"}
@@ -132,18 +133,18 @@ class PredictionService:
         preds_df = predict_next_day(self._models, self._zone_stats, target_dow)
 
         predictions = [
-            {
-                "zone": row["zone"],
-                "hour": int(row["hour"]),
-                "predicted_violations": int(row["predicted_violations"]),
-                "confidence": float(row["confidence"]),
-            }
+            ZoneHourPrediction(
+                zone=row["zone"],
+                hour=int(row["hour"]),
+                predicted_violations=int(row["predicted_violations"]),
+                confidence=float(row["confidence"]),
+            )
             for _, row in preds_df.iterrows()
         ]
 
-        return {
-            "date": "Tomorrow",
-            "day_of_week": dow_names.get(target_dow, f"Day {target_dow}"),
-            "predictions": predictions,
-            "model_metrics": self._metrics,
-        }
+        return PredictionResult(
+            date="Tomorrow",
+            day_of_week=dow_names.get(target_dow, f"Day {target_dow}"),
+            predictions=predictions,
+            model_metrics=self._metrics,
+        )

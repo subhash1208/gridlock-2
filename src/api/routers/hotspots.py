@@ -3,60 +3,37 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from src.api.schemas.hotspot import HotspotListResponse, HotspotResponse
+from src.api.schemas.hotspot import HotspotDetailResponse, HotspotListResponse, HotspotResponse
+from src.core.context import get_context
+from src.core.types import HotspotCluster as HotspotClusterModel
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["hotspots"])
 
-# ---------------------------------------------------------------------------
-# Graceful service import — allows API to start before ML services are ready
-# ---------------------------------------------------------------------------
-try:
-    from src.services.hotspot_service import HotspotService  # type: ignore[import]
-    from src.data.loader import get_violations_df  # type: ignore[import]
-
-    _hotspot_service: HotspotService | None = HotspotService(get_violations_df())
-except Exception as _exc:
-    logger.warning("HotspotService not available — hotspot endpoints will return stubs: %s", _exc)
-    _hotspot_service = None  # type: ignore[assignment]
+def _get_service():
+    return get_context().hotspot_service
 
 
-def _get_service() -> HotspotService | None:
-    """Return the hotspot service instance (may be None during startup).
-
-    Returns:
-        HotspotService if available, else None.
-    """
-    return _hotspot_service
-
-
-def _summary_to_response(summary: dict[str, Any]) -> HotspotResponse:
-    """Convert a ``get_hotspot_summary()`` dict into a ``HotspotResponse``.
-
-    ``get_hotspot_summary()`` returns cluster-level aggregates; it does not
-    expose a per-cluster H3 cell index.  The ``h3_cell`` field is populated
-    with an empty string so the schema contract is satisfied without
-    introducing a schema change.
+def _summary_to_response(summary: HotspotClusterModel) -> HotspotResponse:
+    """Convert a ``HotspotCluster`` model into a ``HotspotResponse``.
 
     Args:
-        summary: Dict with keys cluster_id, centroid_lat, centroid_lon,
-            violation_count, severity, dominant_violation, zone.
+        summary: HotspotCluster Pydantic model from get_hotspot_summary().
 
     Returns:
         Populated HotspotResponse instance.
     """
     return HotspotResponse(
-        cluster_id=int(summary["cluster_id"]),
-        lat=float(summary["centroid_lat"]),
-        lon=float(summary["centroid_lon"]),
-        violation_count=int(summary["violation_count"]),
-        severity=float(summary["severity"]),
-        zone=str(summary["zone"]),
+        cluster_id=summary.cluster_id,
+        lat=summary.centroid.lat,
+        lon=summary.centroid.lon,
+        violation_count=summary.violation_count,
+        severity=summary.severity,
+        zone=summary.police_station,
         h3_cell="",  # cluster summary does not expose a single representative cell
     )
 
@@ -106,8 +83,8 @@ async def list_hotspots(
 
     # Apply filters
     if zone is not None:
-        summaries = [s for s in summaries if s.get("zone") == zone]
-    summaries = [s for s in summaries if s.get("violation_count", 0) >= min_count]
+        summaries = [s for s in summaries if s.police_station == zone]
+    summaries = [s for s in summaries if s.violation_count >= min_count]
 
     hotspots = [_summary_to_response(s) for s in summaries]
     return HotspotListResponse(hotspots=hotspots, total=len(hotspots))
@@ -115,48 +92,34 @@ async def list_hotspots(
 
 @router.get(
     "/hotspots/{cluster_id}",
-    response_model=HotspotResponse,
-    summary="Get a single hotspot cluster by ID",
+    response_model=HotspotDetailResponse,
+    summary="Get enriched hotspot cluster details",
 )
 async def get_hotspot(
     cluster_id: int,
     service: HotspotService | None = Depends(_get_service),
-) -> HotspotResponse:
-    """Retrieve details for a specific hotspot cluster.
+) -> HotspotDetailResponse:
+    """Retrieve enriched drill-down details for a specific hotspot cluster.
 
     Args:
         cluster_id: The HDBSCAN cluster identifier.
         service: Injected hotspot service.
 
     Returns:
-        HotspotResponse with cluster details.
+        HotspotDetailResponse with cluster details plus vehicle_types,
+        peak_hours, and top_violations.
 
     Raises:
         HTTPException: 503 if service not ready; 404 if cluster not found;
             500 on internal error.
     """
     if service is None:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Service initializing — please retry in a few seconds.",
-        )
-
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Service initializing.")
     try:
-        summaries = service.get_hotspot_summary()
+        detail = service.get_cluster_detail(cluster_id)
     except Exception:
-        logger.exception("Failed to retrieve hotspot %d", cluster_id)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Unable to retrieve hotspot details.",
-        )
-
-    match = next(
-        (s for s in summaries if s.get("cluster_id") == cluster_id),
-        None,
-    )
-    if match is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Hotspot cluster {cluster_id} not found.",
-        )
-    return _summary_to_response(match)
+        logger.exception("Failed to get cluster %d detail", cluster_id)
+        raise HTTPException(status_code=500, detail="Unable to retrieve hotspot details.")
+    if detail is None:
+        raise HTTPException(status_code=404, detail=f"Cluster {cluster_id} not found.")
+    return HotspotDetailResponse(**detail)

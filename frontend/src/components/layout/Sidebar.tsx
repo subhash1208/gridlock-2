@@ -40,7 +40,7 @@ export function Sidebar({
   footer,
 }: SidebarProps) {
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-white/[0.08] bg-[#0F1320]">
+    <aside className="flex w-64 shrink-0 flex-col border-r border-[var(--color-border-default)] bg-[var(--color-bg-surface)]">
       {/* Scrollable filter section */}
       <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-4 py-6">
         {/* Header */}

@@ -35,6 +35,34 @@ deployment:
   top_n_zones: 10
   rush_hour_weight: 1.5
 
+# Violation severity weights — officer-tunable via this config
+# Scale: 0.0 (least severe) to 1.0 (most severe)
+severity_weights:
+  WRONG PARKING: 0.7
+  NO PARKING: 0.9
+  PARKING ON FOOTPATH: 0.8
+  PARKING NEAR ROAD CROSSING: 0.75
+  PARKING NEAR SCHOOL: 0.85
+  PARKING NEAR HOSPITAL: 0.85
+  PARKING NEAR BUS STOP: 0.8
+  PARKING NEAR JUNCTION: 0.8
+  PARKING BLOCKING DRIVEWAY: 0.75
+  DOUBLE PARKING: 0.9
+  PARKING IN A MAIN ROAD: 0.85
+  DEFAULT: 0.5
+
+scoring:
+  weights:
+    frequency: 0.30
+    severity: 0.15
+    peak_hour_fraction: 0.25
+    centrality: 0.10
+    persistence: 0.20
+  economic:
+    avg_duration_minutes: 45.0
+    congestion_multiplier: 5.0
+    cost_per_minute_inr: 2.5
+
 logging:
   level: "INFO"
   format: "json"

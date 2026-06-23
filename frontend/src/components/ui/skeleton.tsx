@@ -7,7 +7,7 @@ function Skeleton({
   return (
     <div
       className={cn(
-        "animate-pulse rounded-md bg-[#232E42]",
+        "animate-pulse rounded-md bg-[var(--color-bg-raised)]",
         className,
       )}
       {...props}

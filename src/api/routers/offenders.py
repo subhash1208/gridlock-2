@@ -7,24 +7,14 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from src.api.schemas.offenders import OffenderProfile, OffenderResponse, OffenderSummary
+from src.core.context import get_context
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["offenders"])
 
-try:
-    from src.data.loader import get_violations_df
-    from src.services.offender_service import OffenderService
-
-    _offender_service: OffenderService | None = OffenderService(get_violations_df())
-except Exception as _exc:
-    logger.warning("OffenderService not available: %s", _exc)
-    _offender_service = None
-
-
-def _get_service() -> OffenderService | None:
-    """Return the offender service instance."""
-    return _offender_service
+def _get_service():
+    return get_context().offender_service
 
 
 @router.get(
@@ -63,6 +53,6 @@ async def get_top_offenders(
             detail="Offender analysis unavailable.",
         )
 
-    summary = OffenderSummary(**result["summary"])
-    offenders = [OffenderProfile(**o) for o in result["top_offenders"]]
+    summary = OffenderSummary(**result.summary.model_dump())
+    offenders = [OffenderProfile(**o.model_dump()) for o in result.top_offenders]
     return OffenderResponse(summary=summary, top_offenders=offenders)

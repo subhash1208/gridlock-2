@@ -1,9 +1,10 @@
 # ==============================================================================
-# Namma Traffic Lens — Multi-stage Docker Image
-# HF Spaces Docker deployment — full app on port 7860
+# Namma Traffic Lens — Hugging Face Spaces Dockerfile
+#
+# Single-port deployment: Next.js on 7860 proxies /api/v1/* to FastAPI on 8000
 # ==============================================================================
 
-# ── Stage 1: Build frontend ────────────────────────────────────────────────────
+# ── Stage 1: Build frontend ───────────────────────────────────────────────────
 FROM node:24-slim AS frontend-builder
 
 WORKDIR /frontend
@@ -13,22 +14,27 @@ COPY frontend/package.json frontend/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 
 COPY frontend/ ./
-ENV NEXT_PUBLIC_API_URL=http://localhost:8000
+# Empty string = relative URLs = same origin → Next.js rewrites handle routing
+ENV NEXT_PUBLIC_API_URL=""
 RUN pnpm build
 
-# ── Stage 2: Python backend + frontend ─────────────────────────────────────────
+
+# ── Stage 2: Python deps ─────────────────────────────────────────────────────
+FROM python:3.11-slim AS python-deps
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+WORKDIR /app
+COPY pyproject.toml uv.lock* ./
+RUN uv venv /app/.venv \
+    && uv pip compile pyproject.toml -o /tmp/requirements.txt \
+    && uv pip install --python /app/.venv/bin/python -r /tmp/requirements.txt
+
+
+# ── Stage 3: Final ───────────────────────────────────────────────────────────
 FROM python:3.11-slim
 
-LABEL org.opencontainers.image.title="Namma Traffic Lens" \
-      org.opencontainers.image.description="Parking Congestion Intelligence — Flipkart Gridlock 2.0" \
-      org.opencontainers.image.version="2.0.0"
-
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
-        build-essential \
-        curl \
-        nodejs \
-        npm \
+    && apt-get install -y --no-install-recommends curl nodejs libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
 RUN useradd --uid 1000 --create-home --shell /bin/bash appuser
@@ -37,22 +43,15 @@ WORKDIR /app
 
 ENV PYTHONPATH=/app \
     PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    PATH="/app/.venv/bin:$PATH"
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir -r requirements.txt
-
-RUN python -c "\
-import duckdb; \
-conn = duckdb.connect(); \
-conn.execute('INSTALL spatial'); \
-conn.close()" \
-    && mkdir -p /home/appuser \
-    && cp -r /root/.duckdb /home/appuser/.duckdb 2>/dev/null || true
+COPY --from=python-deps /app/.venv /app/.venv
 
 COPY src/            ./src/
 COPY data/processed/ ./data/processed/
+COPY data/raw/       ./data/raw/
+COPY models/         ./models/
 COPY config/         ./config/
 COPY docker/start.sh ./docker/start.sh
 

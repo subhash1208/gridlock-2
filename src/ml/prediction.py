@@ -18,6 +18,8 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
+from src.core.types import FoldResult
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -584,3 +586,142 @@ def load_model(path: Path = MODEL_PATH) -> dict[str, Any] | None:
         path, payload["metrics"]["r2"], len(payload["models"]),
     )
     return payload
+
+
+# ---------------------------------------------------------------------------
+# Walk-Forward Cross-Validation
+# ---------------------------------------------------------------------------
+
+def walk_forward_validate(
+    df: pd.DataFrame,
+    feature_cols: list[str],
+    target_col: str = "violation_count",
+    n_splits: int = 4,
+    min_train_days: int = 60,
+) -> list[FoldResult]:
+    """Walk-forward cross-validation for time-series prediction.
+
+    Instead of a single train/test split, uses expanding time windows that
+    simulate real deployment — where only historical data is available at
+    prediction time.  Each fold trains on all data up to a cutoff date, then
+    validates on the next period.
+
+    This is strictly more rigorous than a single temporal split because it:
+    (1) tests at multiple points in time, (2) captures model degradation,
+    (3) reflects how the model would actually be used in production.
+
+    Schema of return:
+        ```
+        Train ─────────► Validate1
+        Train + Val1 ──► Validate2
+        Train + Val1 + Val2 ──► Validate3
+        ```
+
+    Args:
+        df: DataFrame sorted by date with features and target.
+            Must have a 'date' or 'created_datetime' column for temporal ordering.
+        feature_cols: List of feature column names.
+        target_col: Target column name (default "violation_count").
+        n_splits: Number of walk-forward folds (default 4).
+        min_train_days: Minimum training period in days (default 60).
+
+    Returns:
+        List of FoldResult instances sorted chronologically.
+    """
+    import logging
+    from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score
+
+    logger = logging.getLogger(__name__)
+
+    # Determine date column
+    if "date" in df.columns:
+        date_col = "date"
+    elif "created_datetime" in df.columns:
+        date_col = "created_datetime"
+    else:
+        logger.warning("No date column found for walk-forward validation")
+        return []
+
+    df_sorted = df.sort_values(date_col).reset_index(drop=True)
+
+    # Determine date range
+    dates = pd.to_datetime(df_sorted[date_col])
+    date_min = dates.min()
+    date_max = dates.max()
+    total_days = (date_max - date_min).days
+
+    if total_days < min_train_days + 7:
+        logger.warning(
+            "Insufficient date range (%d days) for walk-forward validation",
+            total_days,
+        )
+        return []
+
+    # Calculate fold boundaries
+    val_days = (total_days - min_train_days) // n_splits
+    if val_days < 7:
+        val_days = 7
+        n_splits = min(n_splits, (total_days - min_train_days) // val_days)
+
+    results: list[FoldResult] = []
+
+    for fold in range(n_splits):
+        train_end_date = date_min + pd.Timedelta(days=min_train_days + fold * val_days)
+        val_end_date = train_end_date + pd.Timedelta(days=val_days)
+
+        train_mask = dates <= train_end_date
+        val_mask = (dates > train_end_date) & (dates <= val_end_date)
+
+        X_train = df_sorted.loc[train_mask, feature_cols]
+        y_train = df_sorted.loc[train_mask, target_col]
+        X_val = df_sorted.loc[val_mask, feature_cols]
+        y_val = df_sorted.loc[val_mask, target_col]
+
+        if len(X_train) < 10 or len(X_val) < 5:
+            continue
+
+        # Train LightGBM on this fold
+        try:
+            import lightgbm as lgb
+            model = lgb.LGBMRegressor(
+                n_estimators=200,
+                num_leaves=31,
+                learning_rate=0.05,
+                subsample=0.8,
+                colsample_bytree=0.8,
+                random_state=42,
+                verbose=-1,
+            )
+            model.fit(X_train, y_train)
+            y_pred = model.predict(X_val)
+
+            rmse = float(mean_squared_error(y_val, y_pred) ** 0.5)
+            mae = float(mean_absolute_error(y_val, y_pred))
+            r2 = float(r2_score(y_val, y_pred))
+
+            results.append(FoldResult(
+                fold=fold + 1,
+                train_start=str(dates[train_mask].min().date()),
+                train_end=str(train_end_date.date()),
+                val_start=str((train_end_date + pd.Timedelta(days=1)).date()),
+                val_end=str(val_end_date.date()),
+                train_size=int(train_mask.sum()),
+                val_size=int(val_mask.sum()),
+                rmse=round(rmse, 4),
+                mae=round(mae, 4),
+                r2=round(r2, 4),
+            ))
+
+        except Exception as exc:
+            logger.warning("Walk-forward fold %d failed: %s", fold + 1, exc)
+            continue
+
+    if results:
+        mean_r2 = sum(r.r2 for r in results) / len(results)
+        mean_mae = sum(r.mae for r in results) / len(results)
+        logger.info(
+            "Walk-forward validation: %d folds, mean R²=%.4f, mean MAE=%.4f",
+            len(results), mean_r2, mean_mae,
+        )
+
+    return results

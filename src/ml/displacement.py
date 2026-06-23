@@ -15,6 +15,8 @@ import math
 import networkx as nx
 import pandas as pd
 
+from src.core.types import DisplacementResult, SpilloverTarget
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -124,7 +126,7 @@ def predict_displacement(
     target_zone: str,
     reduction_pct: float,
     zone_stats: pd.DataFrame,
-) -> dict:
+) -> DisplacementResult:
     """Predict where displaced violations go when target_zone is enforced.
 
     Spillover logic:
@@ -139,14 +141,7 @@ def predict_displacement(
         zone_stats: DataFrame with columns [zone, violation_count, lat, lon].
 
     Returns:
-        Dict with keys:
-            ``target_zone`` (str),
-            ``reduction_pct`` (float),
-            ``target_violations_reduced`` (int),
-            ``displaced_to`` (list[dict] with zone/increase_pct/additional_violations/distance_km),
-            ``net_city_reduction_pct`` (float),
-            ``deterred_count`` (int),
-            ``recommendation`` (str).
+        DisplacementResult with spillover predictions and recommendation.
 
     Raises:
         ValueError: If target_zone is not present in the graph.
@@ -171,15 +166,15 @@ def predict_displacement(
             f"Enforce {target_zone}: {violations_reduced} fewer violations, "
             f"{deterred_count} permanently deterred. No adjacent zones to absorb spillover."
         )
-        return {
-            "target_zone": target_zone,
-            "reduction_pct": reduction_pct,
-            "target_violations_reduced": violations_reduced,
-            "displaced_to": [],
-            "net_city_reduction_pct": net_pct,
-            "deterred_count": deterred_count,
-            "recommendation": recommendation,
-        }
+        return DisplacementResult(
+            target_zone=target_zone,
+            reduction_pct=reduction_pct,
+            target_violations_reduced=violations_reduced,
+            displaced_to=[],
+            net_city_reduction_pct=net_pct,
+            deterred_count=deterred_count,
+            recommendation=recommendation,
+        )
 
     # Compute inverse-square-distance weights, scaled by neighbour capacity
     weights: dict[str, float] = {}
@@ -194,7 +189,7 @@ def predict_displacement(
 
     total_weight: float = sum(weights.values())
 
-    spillover: list[dict] = []
+    spillover: list[SpilloverTarget] = []
     for nbr, w in weights.items():
         fraction: float = (w / total_weight) if total_weight > 0.0 else (1.0 / len(neighbors))
         additional: int = int(displaced_total * fraction)
@@ -202,14 +197,14 @@ def predict_displacement(
         increase_pct: float = round((additional / max(nbr_count_, 1)) * 100, 2)
         dist_km_: float = graph[target_zone][nbr].get("distance_km", 0.0)
 
-        spillover.append({
-            "zone": nbr,
-            "increase_pct": increase_pct,
-            "additional_violations": additional,
-            "distance_km": round(dist_km_, 2),
-        })
+        spillover.append(SpilloverTarget(
+            zone=nbr,
+            increase_pct=increase_pct,
+            additional_violations=additional,
+            distance_km=round(dist_km_, 2),
+        ))
 
-    spillover.sort(key=lambda x: x["additional_violations"], reverse=True)
+    spillover.sort(key=lambda x: x.additional_violations, reverse=True)
 
     net_city_reduction_pct: float = round(
         deterred_count / max(total_city_violations, 1) * 100, 2
@@ -217,10 +212,10 @@ def predict_displacement(
 
     # Generate actionable recommendation
     worst = spillover[0] if spillover else None
-    if worst and worst["increase_pct"] > 20.0:
+    if worst and worst.increase_pct > 20.0:
         recommendation = (
-            f"Enforce {target_zone} but pre-position officers at {worst['zone']} "
-            f"to counter the expected {worst['increase_pct']:.1f}% spillover. "
+            f"Enforce {target_zone} but pre-position officers at {worst.zone} "
+            f"to counter the expected {worst.increase_pct:.1f}% spillover. "
             f"Net city reduction: {net_city_reduction_pct:.1f}% ({deterred_count} violations deterred)."
         )
     else:
@@ -239,12 +234,104 @@ def predict_displacement(
         len(neighbors),
     )
 
-    return {
-        "target_zone": target_zone,
-        "reduction_pct": reduction_pct,
-        "target_violations_reduced": violations_reduced,
-        "displaced_to": spillover,
-        "net_city_reduction_pct": net_city_reduction_pct,
-        "deterred_count": deterred_count,
-        "recommendation": recommendation,
-    }
+    return DisplacementResult(
+        target_zone=target_zone,
+        reduction_pct=reduction_pct,
+        target_violations_reduced=violations_reduced,
+        displaced_to=spillover,
+        net_city_reduction_pct=net_city_reduction_pct,
+        deterred_count=deterred_count,
+        recommendation=recommendation,
+    )
+
+
+def predict_displacement_diffusion(
+    W: "np.ndarray",
+    zone_names: list[str],
+    target_zone: str,
+    reduction_pct: float,
+    zone_violations: dict[str, int],
+    steps: int = 4,
+    decay: float = 0.7,
+) -> DisplacementResult:
+    """Predict displacement using learned diffusion W matrix (graph random walk).
+
+    Instead of inverse-distance weighting, uses the adjacency matrix learned
+    by ``src.ml.diffusion.train_diffusion_model``.  The learned W encodes
+    actual hour-to-hour congestion flow patterns from historical data —
+    more accurate than geometric proximity alone.
+
+    Args:
+        W: Learned row-stochastic adjacency matrix (n×n) from diffusion model.
+        zone_names: Zone identifier list aligned with W matrix rows.
+        target_zone: Zone receiving enforcement.
+        reduction_pct: Expected violation reduction (10–90).
+        zone_violations: Dict mapping zone name → violation count.
+        steps: Random walk steps (default 4 hops).
+        decay: Per-step decay factor (default 0.7).
+
+    Returns:
+        DisplacementResult with target_zone, displaced_to, deterred_count,
+        net_city_reduction_pct, recommendation.
+    """
+    import numpy as np
+
+    if target_zone not in zone_names:
+        raise ValueError(f"Zone '{target_zone}' not in zone_names list.")
+
+    n = len(zone_names)
+    source_idx = zone_names.index(target_zone)
+    target_violations = zone_violations.get(target_zone, 0)
+    violations_reduced = int(target_violations * reduction_pct / 100)
+    deterred_count = int(violations_reduced * DETERRENCE_FACTOR)
+    displaced_total = violations_reduced - deterred_count
+    total_city = sum(zone_violations.values()) or 1
+
+    # Random walk: put unit mass on source, propagate via W^T
+    p = np.zeros(n)
+    p[source_idx] = 1.0
+    absorbed = np.zeros(n)
+    w = 1.0
+    for _ in range(max(1, steps)):
+        p = W.T @ p
+        w *= decay
+        absorbed += w * p
+    absorbed[source_idx] = 0.0
+
+    # Normalize to get share per receiver
+    total_absorbed = absorbed.sum() or 1.0
+    spillover: list[SpilloverTarget] = []
+    for i in np.argsort(absorbed)[::-1]:
+        if absorbed[i] <= 0:
+            break
+        share = absorbed[i] / total_absorbed
+        additional = int(displaced_total * share)
+        if additional == 0:
+            continue
+        nbr_count = zone_violations.get(zone_names[i], 1)
+        spillover.append(SpilloverTarget(
+            zone=zone_names[i],
+            increase_pct=round((additional / max(nbr_count, 1)) * 100, 2),
+            additional_violations=additional,
+            share=round(float(share), 4),
+        ))
+        if len(spillover) >= 12:
+            break
+
+    net_pct = round(deterred_count / max(total_city, 1) * 100, 2)
+    worst = spillover[0] if spillover else None
+    recommendation = (
+        f"Enforce {target_zone} (diffusion model): {violations_reduced} reduced, "
+        f"{deterred_count} deterred. {'Pre-position at ' + worst.zone + ' (spillover ' + str(worst.increase_pct) + '%).' if worst and worst.increase_pct > 15 else 'Low spillover risk.'}"
+    )
+
+    return DisplacementResult(
+        target_zone=target_zone,
+        reduction_pct=reduction_pct,
+        target_violations_reduced=violations_reduced,
+        displaced_to=spillover,
+        net_city_reduction_pct=net_pct,
+        deterred_count=deterred_count,
+        model="learned_diffusion",
+        recommendation=recommendation,
+    )

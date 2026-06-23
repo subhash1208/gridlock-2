@@ -10,6 +10,7 @@ from typing import Any
 
 import pandas as pd
 
+from src.core.types import CausalAnalysisResult, CausalEffect
 from src.ml.causal import (
     detect_enforcement_events,
     difference_in_differences,
@@ -35,11 +36,11 @@ class CausalService:
             logger.info("CausalService initialized — %d zone-week rows", len(self._weekly_counts))
             # Precompute results at startup — this is static historical data
             self._cached_result = self._compute_effectiveness()
-            logger.info("CausalService precomputed — %d events cached", len(self._cached_result.get("enforcement_events", [])))
+            logger.info("CausalService precomputed — %d events cached", len(self._cached_result.enforcement_events))
         except Exception:
             logger.exception("CausalService init failed")
             self._weekly_counts = pd.DataFrame()
-            self._cached_result = {"enforcement_events": []}
+            self._cached_result = CausalAnalysisResult(enforcement_events=[])
 
     def _build_weekly_counts(self, df: pd.DataFrame) -> pd.DataFrame:
         """Aggregate violations into weekly counts per zone.
@@ -61,7 +62,7 @@ class CausalService:
         )
         return weekly
 
-    def get_effectiveness(self) -> dict[str, Any]:
+    def get_effectiveness(self) -> CausalAnalysisResult:
         """Return precomputed enforcement effectiveness analysis.
 
         Results are computed once at initialization from static historical data.
@@ -71,7 +72,7 @@ class CausalService:
         """
         return self._cached_result
 
-    def _compute_effectiveness(self) -> dict[str, Any]:
+    def _compute_effectiveness(self) -> CausalAnalysisResult:
         """Detect enforcement events and compute causal effects via DiD.
 
         Returns:
@@ -80,25 +81,25 @@ class CausalService:
             and interpretation.
         """
         if self._weekly_counts.empty:
-            return {"enforcement_events": []}
+            return CausalAnalysisResult(enforcement_events=[])
 
         events = detect_enforcement_events(self._weekly_counts)
 
         results: list[dict[str, Any]] = []
         for event in events[:10]:  # Limit to top 10 events
-            zone = event["zone"]
-            week = event["intervention_week"]
+            zone = event.zone
+            week = event.intervention_week
 
             control = find_control_zone(zone, week, self._weekly_counts)
             if control is None:
                 results.append({
                     "zone": zone,
                     "intervention_week": week,
-                    "effect_pct": round(-event["drop_pct"] * 100, 1),
+                    "effect_pct": round(-event.drop_pct * 100, 1),
                     "p_value": None,
                     "confidence": "LOW",
                     "control_zone": None,
-                    "interpretation": f"Violations in {zone} dropped {event['drop_pct']*100:.0f}% "
+                    "interpretation": f"Violations in {zone} dropped {event.drop_pct*100:.0f}% "
                                      f"in week {week} but no suitable control zone found for causal validation.",
                 })
                 continue
@@ -127,15 +128,15 @@ class CausalService:
                 did_result = difference_in_differences(treat_series, ctrl_series, intervention_idx)
                 interpretation = (
                     f"Enforcement in {zone} (week {week}) caused a "
-                    f"{abs(did_result['effect_pct']):.1f}% {'reduction' if did_result['effect_pct'] < 0 else 'increase'} "
-                    f"in violations (confidence: {did_result['confidence']}, control: {control})."
+                    f"{abs(did_result.effect_pct):.1f}% {'reduction' if did_result.effect_pct < 0 else 'increase'} "
+                    f"in violations (confidence: {did_result.confidence}, control: {control})."
                 )
                 results.append({
                     "zone": zone,
                     "intervention_week": week,
-                    "effect_pct": did_result["effect_pct"],
-                    "p_value": did_result["p_value"],
-                    "confidence": did_result["confidence"],
+                    "effect_pct": did_result.effect_pct,
+                    "p_value": did_result.p_value,
+                    "confidence": did_result.confidence,
                     "control_zone": control,
                     "interpretation": interpretation,
                 })
@@ -152,4 +153,4 @@ class CausalService:
                 })
 
         logger.info("Causal analysis complete — %d events analyzed", len(results))
-        return {"enforcement_events": results}
+        return CausalAnalysisResult(enforcement_events=[CausalEffect(**r) for r in results])

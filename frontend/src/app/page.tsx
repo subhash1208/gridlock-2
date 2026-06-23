@@ -55,6 +55,7 @@ import { CausalTimeline } from "@/components/analytics/CausalTimeline";
 import { OffenderTable } from "@/components/analytics/OffenderTable";
 import { RoutingSchedule } from "@/components/analytics/RoutingSchedule";
 import { TILE_STYLES } from "@/components/map/SatelliteToggle";
+import { useThemeStore } from "@/stores/themeStore";
 import { VehicleHoursKPI } from "@/components/kpi/VehicleHoursKPI";
 import { DispatchToast } from "@/components/deploy/DispatchToast";
 import { DateTimePicker } from "@/components/predict/DateTimePicker";
@@ -88,9 +89,9 @@ const HotspotMap = dynamic(() => import("@/components/map/HotspotMap"), {
 // ── Tab definitions ───────────────────────────────────────────────────────────
 
 const TABS = [
-  { value: "map",       label: "Map",       icon: <MapIcon    className="h-3.5 w-3.5" /> },
-  { value: "analytics", label: "Analytics", icon: <BarChart3  className="h-3.5 w-3.5" /> },
-  { value: "deploy",    label: "Deploy",    icon: <ShieldCheck className="h-3.5 w-3.5" /> },
+  { value: "map",       label: "Map",       icon: <MapIcon    className="h-3.5 w-3.5" />, description: "Interactive hotspot map showing 136 HDBSCAN clusters across 54 zones. Includes H3 hexagonal heatmap, OSRM-optimised patrol route through top-5 zones, satellite toggle, and click-to-inspect cluster details with violation counts and severity scores." },
+  { value: "analytics", label: "Analytics", icon: <BarChart3  className="h-3.5 w-3.5" />, description: "Overview · Patterns & Hotspots · AI Intelligence · Enforcement Audit — Hour×Day heatmap, 151-day trend, zone rankings, next-day ML predictions (R²=0.54), causal DiD analysis, congestion scoring, anomaly detection, corridor identification, and fairness auditing." },
+  { value: "deploy",    label: "Deploy",    icon: <ShieldCheck className="h-3.5 w-3.5" />, description: "AI-powered deployment engine — priority-ranked beat sheets, CP-SAT constraint-based officer dispatch, workload balancing, displacement simulation, and exportable CSV patrol schedules for roll-call briefings." },
 ];
 
 // ── Period options ────────────────────────────────────────────────────────────
@@ -118,6 +119,14 @@ export default function DashboardPage() {
   } | null>(null);
 
   const [mapStyle, setMapStyle] = useState<string | object>(TILE_STYLES.dark);
+
+  // Sync map tile style with theme
+  const theme = useThemeStore((s) => s.theme);
+  useEffect(() => {
+    if (typeof mapStyle === "string") {
+      setMapStyle(theme === "light" ? TILE_STYLES.light : TILE_STYLES.dark);
+    }
+  }, [theme]);
   const [pinLocation, setPinLocation] = useState<{
     lat: number;
     lon: number;
@@ -161,7 +170,7 @@ export default function DashboardPage() {
       (a) => !processedAlertIds.current.has(`${a.zone}-${a.count}`),
     );
     if (!fresh.length) return;
-    fresh.forEach((a) => {
+    fresh.slice(0, 3).forEach((a) => {
       processedAlertIds.current.add(`${a.zone}-${a.count}`);
       addToast({
         type:    a.priority === "HIGH"   ? "error"
@@ -177,7 +186,7 @@ export default function DashboardPage() {
         [...processedAlertIds.current].slice(-100),
       );
     }
-  }, [newAlerts, addToast]);
+  }, [newAlerts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // KPI derivations
   const totalViolations = useMemo(
@@ -319,7 +328,7 @@ export default function DashboardPage() {
       >
         <ErrorBoundary
           fallback={
-            <div className="h-[60px] shrink-0 border-b border-white/10 bg-[var(--color-bg-surface)] px-6 py-4 text-sm text-red-400">
+            <div className="h-[60px] shrink-0 border-b border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-6 py-4 text-sm text-red-400">
               Navbar failed to load
             </div>
           }
@@ -365,12 +374,14 @@ export default function DashboardPage() {
                     icon={<span className="text-[10px] text-[#7C3AED]">◉</span>}
                     label="Clusters"
                     value={String(hotspotsData?.total ?? 0)}
+                    tooltip="Total violation hotspot clusters detected by HDBSCAN spatial clustering algorithm across all Bengaluru zones."
                   />
                   <KpiDivider />
                   <KpiPill
                     icon={<DollarSign className="h-3 w-3 text-amber-400" />}
                     label="Impact"
                     value={formatINR(economicImpact)}
+                    tooltip="Estimated daily economic cost of parking congestion — calculated from vehicle-hours lost × ₹150/hr average cost."
                   />
                   <KpiDivider className="hidden sm:block" />
                   <KpiPill
@@ -378,6 +389,7 @@ export default function DashboardPage() {
                     label="Peak"
                     value={peakHourLabel}
                     className="hidden sm:flex"
+                    tooltip="Hour of the day with the highest violation frequency across all zones — ideal time for enforcement deployment."
                   />
                   <KpiDivider className="hidden sm:block" />
                   <KpiPill
@@ -386,6 +398,7 @@ export default function DashboardPage() {
                     value={String(alertCount)}
                     urgent={alertCount > 0}
                     className="hidden sm:flex"
+                    tooltip="Zones currently exceeding their violation threshold in the last 15-minute window — requires immediate attention."
                   />
                 </div>
               </div>
@@ -474,13 +487,13 @@ export default function DashboardPage() {
                       onClick={() => setAnalyticsTab(tab.id as any)}
                       className={`group flex items-center gap-2 rounded-lg px-4 py-2 text-[13px] font-semibold transition-all duration-200 border shrink-0 ${
                         isActive
-                          ? "bg-gradient-to-r from-violet-600/15 to-indigo-600/10 text-white border-violet-500/40 shadow-[0_0_12px_rgba(124,58,237,0.12)] ring-1 ring-violet-500/25"
-                          : "text-slate-400 border-transparent hover:text-slate-200 hover:bg-white/[0.03]"
+                          ? "bg-gradient-to-r from-violet-600/15 to-indigo-600/10 text-[var(--color-text-primary)] border-violet-500/40 shadow-[0_0_12px_rgba(124,58,237,0.12)] ring-1 ring-violet-500/25"
+                          : "text-[var(--color-text-muted)] border-transparent hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-raised)]/50"
                       }`}
                     >
                       <Icon
                         className={`h-4 w-4 transition-transform duration-200 group-hover:scale-110 ${
-                          isActive ? tab.color : "text-slate-400 group-hover:text-slate-200"
+                          isActive ? tab.color : "text-[var(--color-text-muted)] group-hover:text-[var(--color-text-primary)]"
                         }`}
                       />
                       <span>{tab.label}</span>
@@ -500,7 +513,7 @@ export default function DashboardPage() {
                       <Card>
                         <CardHeader>
                           <CardTitle>Hour × Day-of-Week Heatmap</CardTitle>
-                          <p className="text-[12px] text-slate-300">When violations happen most — darker cells = more violations. Click to filter by time slot.</p>
+                          <p className="text-[12px] text-[var(--color-text-muted)]">When violations happen most — darker cells = more violations. Click to filter by time slot.</p>
                         </CardHeader>
                         <CardContent>
                           <HeatmapChart data={temporalData?.heatmap ?? []} loading={temporalLoading} />
@@ -517,7 +530,7 @@ export default function DashboardPage() {
                               </span>
                             ) : null}
                           </div>
-                          <p className="text-[12px] text-slate-300">151-day trend showing violation patterns. Drag the brush below to zoom into a date range.</p>
+                          <p className="text-[12px] text-[var(--color-text-muted)]">151-day trend showing violation patterns. Drag the brush below to zoom into a date range.</p>
                         </CardHeader>
                         <CardContent className="flex-1">
                           <TrendChart data={temporalData?.trend ?? []} loading={temporalLoading} />
@@ -527,7 +540,7 @@ export default function DashboardPage() {
                       <Card>
                         <CardHeader>
                           <CardTitle>Top Zones by Violation Count</CardTitle>
-                          <p className="text-[12px] text-slate-300">Ranked by total violations across all months. Click a bar to filter the dashboard by that zone.</p>
+                          <p className="text-[12px] text-[var(--color-text-muted)]">Ranked by total violations across all months. Click a bar to filter the dashboard by that zone.</p>
                         </CardHeader>
                         <CardContent>
                           <ZoneBar zones={zones ?? []} topN={12} loading={zonesLoading} />
@@ -538,13 +551,13 @@ export default function DashboardPage() {
                         <Card>
                           <CardHeader>
                             <CardTitle>Hotspot Clusters</CardTitle>
-                            <p className="text-[12px] text-slate-300">{hotspotsData?.total ?? 0} clusters detected via HDBSCAN spatial analysis on 289K violation records.</p>
+                            <p className="text-[12px] text-[var(--color-text-muted)]">{hotspotsData?.total ?? 0} clusters detected via HDBSCAN spatial analysis on 289K violation records.</p>
                           </CardHeader>
                           <CardContent>
                             <div className="overflow-x-auto">
                               <table className="w-full text-[13px]" aria-label="Hotspot clusters table">
                                 <thead>
-                                  <tr className="border-b border-[var(--color-border-default)] text-slate-300">
+                                  <tr className="border-b border-[var(--color-border-default)] text-[var(--color-text-secondary)]">
                                     <th className="pb-2.5 text-left font-semibold">Zone</th>
                                     <th className="pb-2.5 text-right font-semibold">Violations</th>
                                     <th className="pb-2.5 text-right font-semibold">Severity</th>
@@ -556,7 +569,7 @@ export default function DashboardPage() {
                                     .sort((a, b) => b.violation_count - a.violation_count)
                                     .slice(0, 10)
                                     .map((h) => (
-                                      <tr key={h.cluster_id} className="border-b border-[var(--color-border-subtle)] text-slate-200 transition-colors hover:bg-[var(--color-bg-raised)]/40">
+                                      <tr key={h.cluster_id} className="border-b border-[var(--color-border-subtle)] text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-raised)]/40">
                                         <td className="py-2">{h.zone}</td>
                                         <td className="py-2 text-right tabular-nums">{h.violation_count.toLocaleString("en-IN")}</td>
                                         <td className="py-2 text-right">
@@ -570,7 +583,7 @@ export default function DashboardPage() {
                                             {(h.severity * 100).toFixed(0)}%
                                           </span>
                                         </td>
-                                        <td className="py-2 text-right font-mono text-slate-500">{h.h3_cell || "—"}</td>
+                                        <td className="py-2 text-right font-mono text-[var(--color-text-muted)]">{h.h3_cell || "—"}</td>
                                       </tr>
                                     ))}
                                 </tbody>
@@ -677,7 +690,7 @@ export default function DashboardPage() {
                   className="w-full sm:w-52"
                 />
                 {deployData?.generated_at && (
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-[11px] text-[var(--color-text-muted)]">
                     Generated {formatTime(deployData.generated_at)}
                   </span>
                 )}
@@ -701,7 +714,7 @@ export default function DashboardPage() {
                         ))}
                       </div>
                     ) : !deployData?.recommendations.length ? (
-                      <div className="flex h-32 items-center justify-center text-sm text-slate-500">
+                      <div className="flex h-32 items-center justify-center text-sm text-[var(--color-text-muted)]">
                         No deployment recommendations available
                       </div>
                     ) : (
@@ -720,13 +733,13 @@ export default function DashboardPage() {
                     <CardTitle>What-If Simulation</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-5">
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-[var(--color-text-muted)]">
                       Estimate how additional officer deployment reduces violations in a zone.
                     </p>
 
                     {/* Zone select */}
                     <div className="space-y-1.5">
-                      <label className="text-xs font-medium text-slate-300">Zone</label>
+                      <label className="text-xs font-medium text-[var(--color-text-secondary)]">Zone</label>
                       <SearchableSelect
                         value={simZone}
                         onValueChange={setSimZone}
@@ -742,8 +755,8 @@ export default function DashboardPage() {
                     {/* Officer count */}
                     <div className="space-y-2">
                       <div className="flex items-center justify-between text-xs">
-                        <label className="font-medium text-slate-400">Additional Officers</label>
-                        <span className="tabular-nums font-bold text-white">{simOfficers}</span>
+                        <label className="font-medium text-[var(--color-text-muted)]">Additional Officers</label>
+                        <span className="tabular-nums font-bold text-[var(--color-text-primary)]">{simOfficers}</span>
                       </div>
                       <input
                         type="range"
@@ -754,7 +767,7 @@ export default function DashboardPage() {
                         className="w-full accent-[#7C3AED]"
                         aria-label="Number of additional officers"
                       />
-                      <div className="flex justify-between text-[10px] text-slate-600">
+                      <div className="flex justify-between text-[10px] text-[var(--color-text-muted)]">
                         <span>1</span>
                         <span>10</span>
                       </div>
@@ -763,28 +776,28 @@ export default function DashboardPage() {
                     {/* Result */}
                     {simResult ? (
                       <div className="space-y-3 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-raised)]/30 p-4">
-                        <div className="text-xs text-slate-500">{simResult.zone}</div>
+                        <div className="text-xs text-[var(--color-text-muted)]">{simResult.zone}</div>
                         <div className="flex items-end gap-3">
                           <div>
-                            <div className="text-[10px] text-slate-500">Reduction</div>
+                            <div className="text-[10px] text-[var(--color-text-muted)]">Reduction</div>
                             <div className="text-2xl font-bold tabular-nums text-[#7C3AED]">
                               {simResult.reductionPct.toFixed(1)}%
                             </div>
                             {simApiResult?.confidence_interval && (
-                              <div className="text-[10px] text-slate-500">
+                              <div className="text-[10px] text-[var(--color-text-muted)]">
                                 ±{((simApiResult.confidence_interval[1] - simApiResult.confidence_interval[0]) / 2).toFixed(1)}% CI
                               </div>
                             )}
                           </div>
                           <div>
-                            <div className="text-[10px] text-slate-500">Baseline → Predicted</div>
+                            <div className="text-[10px] text-[var(--color-text-muted)]">Baseline → Predicted</div>
                             <div className="text-sm font-bold tabular-nums text-green-400">
                               {simResult.original.toLocaleString("en-IN")} → {simResult.predicted_violations?.toLocaleString("en-IN") ?? (simResult.original - simResult.reduced).toLocaleString("en-IN")}
                             </div>
-                            <div className="text-[10px] text-slate-500">~{simResult.reduced.toLocaleString("en-IN")} saved</div>
+                            <div className="text-[10px] text-[var(--color-text-muted)]">~{simResult.reduced.toLocaleString("en-IN")} saved</div>
                           </div>
                         </div>
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-raised)]">
                           <div
                             className="h-full rounded-full bg-[#7C3AED] transition-all duration-500"
                             style={{ width: `${simResult.reductionPct}%` }}
@@ -795,7 +808,7 @@ export default function DashboardPage() {
                             ⚠️ {(simApiResult.displacement_risk * 100).toFixed(0)}% displacement risk
                           </p>
                         )}
-                        <p className="text-[10px] text-slate-600">
+                        <p className="text-[10px] text-[var(--color-text-muted)]">
                           {simApiResult ? "Causal model estimate" : "Based on ~9% reduction per officer (empirical estimate, capped 55%)"}
                         </p>
 
@@ -826,7 +839,7 @@ export default function DashboardPage() {
 
                         {explanation && (
                           <div className="mt-3 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-raised)]/30 p-3">
-                            <p className="text-[13px] leading-relaxed text-slate-200">
+                            <p className="text-[13px] leading-relaxed text-[var(--color-text-secondary)]">
                               {explanation}
                               {isExplaining && <span className="inline-block h-4 w-0.5 animate-pulse bg-[#7C3AED]" />}
                             </p>
@@ -834,14 +847,14 @@ export default function DashboardPage() {
                         )}
                       </div>
                     ) : (
-                      <div className="flex h-24 items-center justify-center text-xs text-slate-500">
+                      <div className="flex h-24 items-center justify-center text-xs text-[var(--color-text-muted)]">
                         Select a zone to simulate
                       </div>
                     )}
                   </CardContent>
                 </Card>
 
-                <Card className="xl:col-span-3">
+                <Card>
                   <CardHeader>
                     <CardTitle>Quick Dispatch</CardTitle>
                   </CardHeader>
@@ -860,14 +873,28 @@ export default function DashboardPage() {
               <div>
                 <button
                   onClick={() => setShowAdvanced((v) => !v)}
-                  className="text-sm text-slate-400 hover:text-slate-200 flex items-center gap-2"
+                  className="flex w-full items-center justify-between rounded-xl border border-[#7C3AED]/30 bg-[#7C3AED]/10 px-5 py-3 text-sm font-semibold text-[#7C3AED] transition-all hover:border-[#7C3AED]/60 hover:bg-[#7C3AED]/20"
                 >
-                  {showAdvanced ? "▾ Hide Advanced Dispatch" : "▸ Advanced Dispatch"}
+                  <span className="flex items-center gap-3">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#7C3AED]/20 text-lg">🚀</span>
+                    <span>Advanced Dispatch & Scheduling</span>
+                    <span className="h-5 overflow-hidden text-[11px] font-normal text-[#A78BFA]">
+                      <span className="flex flex-col animate-[scrollH_8s_ease-in-out_infinite]">
+                        <span className="h-5 leading-5">Beat Sheets</span>
+                        <span className="h-5 leading-5">CP-SAT Solver</span>
+                        <span className="h-5 leading-5">Route Planning</span>
+                        <span className="h-5 leading-5">Workload Balance</span>
+                      </span>
+                    </span>
+                  </span>
+                  <span className="rounded-full bg-[#7C3AED] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white shadow-sm">
+                    {showAdvanced ? "Collapse" : "Expand"}
+                  </span>
                 </button>
                 {showAdvanced && (
                   <div className="mt-4 space-y-4 sm:space-y-5">
                     <RoutingSchedule />
-                    <div className="grid grid-cols-1 gap-4 sm:gap-5 xl:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
                       <BeatSheetExport />
                       <CPSATDispatch />
                     </div>
@@ -893,26 +920,33 @@ interface KpiPillProps {
   value: string;
   urgent?: boolean;
   className?: string;
+  tooltip?: string;
 }
 
-function KpiPill({ icon, label, value, urgent = false, className }: KpiPillProps) {
+function KpiPill({ icon, label, value, urgent = false, className, tooltip }: KpiPillProps) {
   return (
-    <div className={`flex items-center gap-1.5 sm:gap-2 ${className ?? ""}`}>
+    <div className={`group relative flex items-center gap-1.5 sm:gap-2 ${className ?? ""}`}>
       {icon}
-      <span className="hidden text-[10px] font-medium text-slate-400 sm:inline sm:text-[11px]">{label}</span>
+      <span className="hidden text-[10px] font-medium text-[var(--color-text-muted)] sm:inline sm:text-[11px]">{label}</span>
       <span
         className={`text-xs font-bold tabular-nums sm:text-sm ${
-          urgent ? "text-red-400" : "text-white"
+          urgent ? "text-red-500" : "text-[var(--color-text-primary)]"
         }`}
       >
         {value}
       </span>
+      {tooltip && (
+        <div className="pointer-events-none absolute left-1/2 top-full z-50 mt-2 hidden w-48 -translate-x-1/2 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 py-2 text-left shadow-xl group-hover:block">
+          <p className="text-[10px] text-[var(--color-text-secondary)]">{tooltip}</p>
+          <div className="absolute bottom-full left-1/2 -translate-x-1/2 border-4 border-transparent border-b-[var(--color-bg-surface)]" />
+        </div>
+      )}
     </div>
   );
 }
 
 function KpiDivider({ className }: { className?: string }) {
-  return <span className={`h-4 w-px bg-white/[0.15] ${className ?? ""}`} />;
+  return <span className={`h-4 w-px bg-[var(--color-border-strong)] ${className ?? ""}`} />;
 }
 
 // ── Deployment recommendation card ───────────────────────────────────────────
@@ -948,8 +982,8 @@ function DeploymentCard({
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium text-white">{rec.zone}</span>
-            <span className="text-xs text-slate-500">{rec.deploy_time}</span>
+            <span className="font-medium text-[var(--color-text-primary)]">{rec.zone}</span>
+            <span className="text-xs text-[var(--color-text-muted)]">{rec.deploy_time}</span>
             <span
               className="ml-auto rounded-full px-2.5 py-0.5 text-xs font-semibold"
               style={{
@@ -962,17 +996,17 @@ function DeploymentCard({
             </span>
           </div>
 
-          <p className="mt-1.5 text-xs text-slate-400">{rec.rationale}</p>
+          <p className="mt-1.5 text-xs text-[var(--color-text-muted)]">{rec.rationale}</p>
 
-          <div className="mt-2 flex gap-4 text-xs text-slate-500">
+          <div className="mt-2 flex gap-4 text-xs text-[var(--color-text-muted)]">
             <span>
-              <span className="font-medium text-slate-300">
+              <span className="font-medium text-[var(--color-text-secondary)]">
                 {rec.expected_violations}
               </span>{" "}
               expected violations
             </span>
             <span>
-              <span className="font-medium text-slate-300">
+              <span className="font-medium text-[var(--color-text-secondary)]">
                 {rec.officer_count}
               </span>{" "}
               officers recommended

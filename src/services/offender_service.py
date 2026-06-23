@@ -10,6 +10,7 @@ from typing import Any
 
 import pandas as pd
 
+from src.core.types import OffenderProfile, OffenderReport
 from src.ml.offenders import (
     DEFAULT_MIN_VIOLATIONS,
     classify_pattern,
@@ -39,14 +40,14 @@ class OffenderService:
         )
         logger.info(
             "OffenderService precomputed — %d offenders cached",
-            len(self._cached_result.get("top_offenders", [])),
+            len(self._cached_result.top_offenders),
         )
 
     def get_top_offenders(
         self,
         min_violations: int = DEFAULT_MIN_VIOLATIONS,
         top_n: int = 20,
-    ) -> dict[str, Any]:
+    ) -> OffenderReport:
         """Return precomputed top repeat offenders.
 
         Results are computed once at initialization from static historical data.
@@ -64,17 +65,17 @@ class OffenderService:
             if top_n >= 20:
                 return self._cached_result
             # Slice the cached list to requested top_n
-            return {
-                "summary": self._cached_result["summary"],
-                "top_offenders": self._cached_result["top_offenders"][:top_n],
-            }
+            return OffenderReport(
+                summary=self._cached_result.summary,
+                top_offenders=self._cached_result.top_offenders[:top_n],
+            )
         return self._compute_top_offenders(min_violations, top_n)
 
     def _compute_top_offenders(
         self,
         min_violations: int = DEFAULT_MIN_VIOLATIONS,
         top_n: int = 20,
-    ) -> dict[str, Any]:
+    ) -> OffenderReport:
         """Identify and return top repeat offenders.
 
         Args:
@@ -105,7 +106,7 @@ class OffenderService:
             len(offenders), min(top_n, len(offenders)),
         )
 
-        return {
-            "summary": summary,
-            "top_offenders": offender_list,
-        }
+        return OffenderReport(
+            summary=summary,
+            top_offenders=[OffenderProfile(**o) for o in offender_list],
+        )

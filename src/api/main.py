@@ -8,6 +8,7 @@ from collections.abc import AsyncGenerator
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import ORJSONResponse
 
 from src.core.config import get_settings
 from src.core.db import DuckDBManager
@@ -46,6 +47,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     db.connect()
     logger.info("DuckDB initialised at startup")
 
+    # Warm up singleton — loads DataFrame and all services at startup
+    from src.core.context import get_context  # noqa: PLC0415
+    get_context()
+    logger.info("AppContext initialised at startup")
+
     yield
 
     # Graceful shutdown
@@ -64,6 +70,7 @@ def create_app() -> FastAPI:
     settings = get_settings()
 
     app = FastAPI(
+        default_response_class=ORJSONResponse,
         title="Namma Traffic Lens",
         description=(
             "Real-time parking violation analytics and congestion intelligence for Bengaluru. "
@@ -105,6 +112,12 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    # ------------------------------------------------------------------
+    # GZip compression for responses >= 1 KB
+    # ------------------------------------------------------------------
+    from starlette.middleware.gzip import GZipMiddleware
+    app.add_middleware(GZipMiddleware, minimum_size=1000)
 
     # ------------------------------------------------------------------
     # Rate limiting via slowapi

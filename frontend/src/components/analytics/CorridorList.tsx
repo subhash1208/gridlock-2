@@ -61,7 +61,7 @@ export function CorridorList() {
         <p className="text-[12px] text-slate-300">Connected zones forming violation chains — enforcement in one zone impacts the entire corridor.</p>
       </CardHeader>
       <CardContent>
-        <div className="space-y-3">
+        <div className="max-h-[28rem] space-y-3 overflow-y-auto scroll-shadow">
           {data.corridors.map((c) => (
             <div key={c.corridor_id} className="rounded-lg border border-white/[0.08] bg-white/[0.03] p-4 transition-colors hover:border-white/[0.15] hover:bg-white/[0.05]">
               <div className="flex items-center justify-between">

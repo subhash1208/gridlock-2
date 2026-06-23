@@ -95,7 +95,7 @@ export function RoutingSchedule() {
             {/* Info tooltip explaining zone concentration */}
             <div className="group relative">
               <Info className="h-4 w-4 cursor-help text-slate-400 transition-colors hover:text-white" />
-              <div className="pointer-events-none absolute left-1/2 top-full z-50 mt-2 hidden w-72 -translate-x-1/2 rounded-lg border border-white/[0.12] bg-[#0F1320] p-4 shadow-xl group-hover:block">
+              <div className="pointer-events-none absolute left-1/2 top-full z-50 mt-2 hidden w-72 -translate-x-1/2 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-4 shadow-xl group-hover:block">
                 <div className="text-[13px] font-bold text-white">Why only a few zones?</div>
                 <p className="mt-2 text-[12px] leading-relaxed text-slate-200">
                   The optimizer concentrates officers at the highest-impact zones because deploying here saves 3× more than spreading across many zones. These top zones account for ~75% of total congestion costs.
@@ -164,7 +164,7 @@ export function RoutingSchedule() {
                           </span>
 
                           {/* Hover tooltip */}
-                          <div className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 hidden w-52 -translate-x-1/2 rounded-lg border border-white/[0.12] bg-[#0F1320] p-3 shadow-xl group-hover:block">
+                          <div className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 hidden w-52 -translate-x-1/2 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-3 shadow-xl group-hover:block">
                             <div className="text-[13px] font-bold text-white">{slot.zone}</div>
                             <div className="mt-1 text-[12px] text-slate-200">
                               {slot.start_hour}:00–{slot.end_hour}:00 · <span className="text-green-400">₹{slot.expected_savings_inr.toLocaleString("en-IN")}</span>
@@ -180,7 +180,7 @@ export function RoutingSchedule() {
             </div>
 
             {/* Zone legend */}
-            <div className="mt-4 flex flex-wrap gap-3 border-t border-white/[0.06] pt-3">
+            <div className="mt-4 flex flex-wrap gap-3 border-t border-[var(--color-border-subtle)] pt-3">
               {Object.entries(ZONE_COLORS).map(([zone, color]) => (
                 <div key={zone} className="flex items-center gap-1.5">
                   <div className="h-3 w-3 rounded-sm" style={{ backgroundColor: color }} />

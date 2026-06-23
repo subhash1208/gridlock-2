@@ -10,6 +10,7 @@ interface TabItem {
   value: string;
   label: string;
   icon?: React.ReactNode;
+  description?: string;
 }
 
 interface TabsListProps {
@@ -26,7 +27,7 @@ function TabsList({ tabs, className }: TabsListProps) {
   return (
     <TabsPrimitive.List
       className={cn(
-        "inline-flex items-center gap-0.5 rounded-full border border-white/[0.08] bg-white/[0.04] p-0.5 sm:gap-1 sm:p-1",
+        "inline-flex items-center gap-0.5 rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-raised)]/50 p-0.5 sm:gap-1 sm:p-1",
         className,
       )}
     >
@@ -34,10 +35,17 @@ function TabsList({ tabs, className }: TabsListProps) {
         <TabsPrimitive.Trigger
           key={tab.value}
           value={tab.value}
-          className="inline-flex items-center justify-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium text-[#637592] transition-all hover:bg-white/[0.06] hover:text-[#9BACC8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] focus-visible:ring-offset-2 data-[state=active]:bg-[#7C3AED] data-[state=active]:text-white data-[state=active]:shadow-sm sm:px-4 sm:text-sm"
+          className="group relative inline-flex items-center justify-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-muted)] transition-all hover:bg-[var(--color-bg-raised)] hover:text-[var(--color-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] focus-visible:ring-offset-2 data-[state=active]:bg-[#7C3AED] data-[state=active]:text-white data-[state=active]:shadow-sm sm:px-4 sm:text-sm"
         >
           {tab.icon}
           <span className="hidden sm:inline">{tab.label}</span>
+          {tab.description && (
+            <div className="pointer-events-none absolute left-1/2 top-full z-[999] mt-2 hidden w-72 -translate-x-1/2 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 py-2 text-left shadow-xl group-hover:block">
+              <div className="text-[11px] font-semibold text-[var(--color-text-primary)]">{tab.label}</div>
+              <p className="mt-0.5 text-[10px] text-[var(--color-text-muted)]">{tab.description}</p>
+              <div className="absolute bottom-full left-1/2 -translate-x-1/2 border-4 border-transparent border-b-[var(--color-bg-surface)]" />
+            </div>
+          )}
         </TabsPrimitive.Trigger>
       ))}
     </TabsPrimitive.List>

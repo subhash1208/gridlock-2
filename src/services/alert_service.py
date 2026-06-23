@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import yaml
 
+from src.core.types import AlertEvent
 from src.utils.constants import CONFIG_DIR, SEVERITY_MAP
 
 logger = logging.getLogger(__name__)
@@ -151,7 +152,7 @@ class AlertService:
         threshold: int | None = None,
         hour: int | None = None,
         minute: int | None = None,
-    ) -> list[dict[str, Any]]:
+    ) -> list[AlertEvent]:
         """Return zones that exceed the violation threshold in a simulated window.
 
         Uses the current system hour/minute if *hour* and *minute* are not
@@ -210,18 +211,18 @@ class AlertService:
         alerts_df = alerts_df.sort_values("count", ascending=False)
 
         ts = now.isoformat(timespec="seconds")
-        results: list[dict[str, Any]] = []
+        results: list[AlertEvent] = []
         for _, row in alerts_df.iterrows():
-            results.append({
-                "zone": row["police_station"],
-                "count": int(row["count"]),
-                "severity": round(float(row["severity"]), 3),
-                "centroid_lat": round(float(row["centroid_lat"]), 6),
-                "centroid_lon": round(float(row["centroid_lon"]), 6),
-                "hour": int(row["hour"]),
-                "minute": int(row["minute"]),
-                "timestamp": ts,
-            })
+            results.append(AlertEvent(
+                zone=row["police_station"],
+                count=int(row["count"]),
+                severity=round(float(row["severity"]), 3),
+                centroid_lat=round(float(row["centroid_lat"]), 6),
+                centroid_lon=round(float(row["centroid_lon"]), 6),
+                hour=int(row["hour"]),
+                minute=int(row["minute"]),
+                timestamp=ts,
+            ))
 
         thresh_label: int | str = threshold if threshold is not None else "zone-p75"
         logger.info(

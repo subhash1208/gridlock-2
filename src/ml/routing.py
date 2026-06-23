@@ -11,6 +11,8 @@ import math
 import numpy as np
 import pandas as pd
 
+from src.core.types import OfficerSchedule, PatrolSlot
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -112,7 +114,7 @@ def compute_patrol_schedule(
     shift_start: int = DEFAULT_SHIFT_START,
     shift_hours: int = DEFAULT_SHIFT_HOURS,
     slot_duration: int = DEFAULT_SLOT_DURATION,
-) -> list[dict]:
+) -> list[OfficerSchedule]:
     """Compute an optimal patrol schedule for *n_officers* across time slots.
 
     Uses a greedy assignment algorithm: for each officer and time slot, select
@@ -130,29 +132,16 @@ def compute_patrol_schedule(
         slot_duration: Hours per patrol slot.
 
     Returns:
-        List of officer schedule dicts.  Each dict has the schema::
-
-            {
-                "officer_id": int,
-                "schedule": [
-                    {
-                        "zone": str,
-                        "start_hour": int,
-                        "end_hour": int,
-                        "expected_savings_inr": int,
-                    },
-                    ...
-                ],
-            }
+        List of OfficerSchedule instances, one per officer.
     """
     n_slots = max(1, shift_hours // slot_duration)
     slot_hours = [shift_start + i * slot_duration for i in range(n_slots)]
 
-    schedules: list[dict] = []
+    schedules: list[OfficerSchedule] = []
 
     for officer_id in range(1, n_officers + 1):
         current_loc: tuple[float, float] = (_CITY_CENTER_LAT, _CITY_CENTER_LON)
-        officer_slots: list[dict] = []
+        officer_slots: list[PatrolSlot] = []
         assigned_zones: set[str] = set()
 
         for start_hour in slot_hours:
@@ -195,17 +184,17 @@ def compute_patrol_schedule(
                 # Savings: 30 % reduction × ₹500 fine per violation
                 expected_savings = slot_demand_val * 30 // 100 * 500
 
-                officer_slots.append({
-                    "zone": assigned,
-                    "start_hour": start_hour,
-                    "end_hour": end_hour,
-                    "expected_savings_inr": expected_savings,
-                })
+                officer_slots.append(PatrolSlot(
+                    zone=assigned,
+                    start_hour=start_hour,
+                    end_hour=end_hour,
+                    expected_savings_inr=expected_savings,
+                ))
 
-        schedules.append({
-            "officer_id": officer_id,
-            "schedule": officer_slots,
-        })
+        schedules.append(OfficerSchedule(
+            officer_id=officer_id,
+            schedule=officer_slots,
+        ))
 
     logger.info(
         "Patrol schedule computed — %d officers, %d slots/officer",

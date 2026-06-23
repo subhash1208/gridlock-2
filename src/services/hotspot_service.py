@@ -14,8 +14,9 @@ import numpy as np
 import pandas as pd
 import yaml
 
+from src.core.types import GeoPoint, HotspotCluster
 from src.ml.clustering import run_hdbscan
-from src.ml.spatial_stats import getis_ord_gi_star
+from src.ml.spatial_stats import getis_ord_gi_star, empirical_bayes_shrinkage
 from src.utils.constants import (
     CONFIG_DIR,
     HDBSCAN_MIN_CLUSTER_SIZE,
@@ -70,6 +71,8 @@ class HotspotService:
         self._cfg = _load_clustering_cfg()
         self._clustered_df: pd.DataFrame | None = None
         self._h3_stats: pd.DataFrame | None = None
+        self.compute_clusters()
+        self.get_hotspot_summary()
 
     # ------------------------------------------------------------------
     # Public methods
@@ -201,13 +204,21 @@ class HotspotService:
             )
             stats_df["z_score"] = 0.0
             stats_df["p_sim"] = 1.0
+            stats_df["fdr_certified"] = False
             stats_df["is_hotspot"] = False
+            stats_df["shrunk_rate"] = stats_df["count"].astype(float)
             self._h3_stats = stats_df
             return stats_df
 
+        # Apply Empirical-Bayes shrinkage to stabilise sparse cell estimates
+        raw_counts = stats_df["count"].values.astype(float)
+        shrunk_rates = empirical_bayes_shrinkage(raw_counts)
+        stats_df = stats_df.copy()
+        stats_df["shrunk_rate"] = shrunk_rates
+
         # getis_ord_gi_star expects (lon, lat) order — libpysal treats col 0 as x (east)
         coords_xy = stats_df[["lon", "lat"]].values
-        z_scores, p_values = getis_ord_gi_star(
+        z_scores, p_values, fdr_significant = getis_ord_gi_star(
             stats_df["count"].values,
             coords_xy,
             k_neighbors=k_neighbors,
@@ -217,16 +228,18 @@ class HotspotService:
         stats_df = stats_df.copy()
         stats_df["z_score"] = z_scores
         stats_df["p_sim"] = p_values
+        stats_df["fdr_certified"] = fdr_significant
         stats_df["is_hotspot"] = (p_values < 0.05) & (z_scores > 0)
         self._h3_stats = stats_df
 
         logger.info(
-            "Gi* complete — %d statistically significant hotspot cells (p<0.05)",
+            "Gi* complete — %d raw significant (p<0.05), %d FDR-certified hotspot cells",
             int(stats_df["is_hotspot"].sum()),
+            int(stats_df["fdr_certified"].sum()),
         )
         return stats_df
 
-    def get_hotspot_summary(self) -> list[dict[str, Any]]:
+    def get_hotspot_summary(self) -> list[HotspotCluster]:
         """Build a ranked hotspot summary from HDBSCAN cluster results.
 
         Must be called after :meth:`compute_clusters`.
@@ -258,12 +271,12 @@ class HotspotService:
             logger.warning("No HDBSCAN clusters found — returning empty summary")
             return []
 
-        summaries: list[dict[str, Any]] = []
+        summaries: list[HotspotCluster] = []
         for cluster_id, grp in clustered.groupby("cluster"):
             all_vtypes: list[str] = []
             for vlist in grp["violation_type_list"]:
-                if isinstance(vlist, list):
-                    all_vtypes.extend(vlist)
+                if hasattr(vlist, "__iter__") and not isinstance(vlist, str):
+                                    all_vtypes.extend(vlist)
 
             dominant = (
                 Counter(all_vtypes).most_common(1)[0][0]
@@ -271,17 +284,65 @@ class HotspotService:
             )
             severity = _violation_severity(all_vtypes)
 
-            summaries.append({
-                "cluster_id": int(cluster_id),
-                "centroid_lat": float(grp["latitude"].mean()),
-                "centroid_lon": float(grp["longitude"].mean()),
-                "violation_count": int(len(grp)),
-                "severity": round(severity, 3),
-                "dominant_violation": dominant,
-                "zone": grp["police_station"].mode().iat[0]
-                if not grp["police_station"].empty else "UNKNOWN",
-            })
+            summaries.append(HotspotCluster(
+                cluster_id=int(cluster_id),
+                centroid=GeoPoint(
+                    lat=float(grp["latitude"].mean()),
+                    lon=float(grp["longitude"].mean()),
+                ),
+                violation_count=int(len(grp)),
+                severity=round(severity, 3),
+                dominant_violation=dominant,
+                police_station=grp["police_station"].mode().iat[0]
+                    if not grp["police_station"].empty else "UNKNOWN",
+                validated_pct=round(
+                    float(grp["is_approved"].mean() * 100) if "is_approved" in grp.columns else 100.0, 1
+                ),
+                repeat_ratio=round(
+                    float(len(grp) / max(grp["vehicle_number"].nunique(), 1)), 2
+                ),
+            ))
 
-        summaries.sort(key=lambda d: d["violation_count"], reverse=True)
+        summaries.sort(key=lambda d: d.violation_count, reverse=True)
         logger.info("Hotspot summary built — %d clusters", len(summaries))
         return summaries
+
+    def get_cluster_detail(self, cluster_id: int) -> dict[str, Any] | None:
+        """Get enriched detail for a single cluster.
+
+        Args:
+            cluster_id: HDBSCAN cluster label to look up.
+
+        Returns:
+            Dict with all HotspotResponse fields plus vehicle_types,
+            peak_hours, top_violations; or None if cluster not found.
+        """
+        if self._clustered_df is None:
+            self.compute_clusters()
+        if self._clustered_df is None:
+            return None
+        grp = self._clustered_df[self._clustered_df["cluster"] == cluster_id]
+        if grp.empty:
+            return None
+
+        vehicle_types: dict[str, int] = grp["vehicle_type"].value_counts().head(10).to_dict()
+        peak_hours: list[int] = sorted(grp["hour"].value_counts().head(5).index.tolist())
+
+        all_v: list[str] = []
+        for vlist in grp["violation_type_list"]:
+            if hasattr(vlist, "__iter__") and not isinstance(vlist, str):
+                            all_v.extend(vlist)
+        top_violations: list[str] = [v for v, _ in Counter(all_v).most_common(5)]
+
+        return {
+            "cluster_id": int(cluster_id),
+            "lat": float(grp["latitude"].mean()),
+            "lon": float(grp["longitude"].mean()),
+            "violation_count": len(grp),
+            "severity": round(float(sum(SEVERITY_MAP.get(v, SEVERITY_MAP["DEFAULT"]) for v in all_v) / max(len(all_v), 1)), 3),
+            "zone": grp["police_station"].mode().iat[0] if not grp["police_station"].empty else "UNKNOWN",
+            "h3_cell": grp["h3_cell"].mode().iat[0] if "h3_cell" in grp.columns and not grp["h3_cell"].empty else "",
+            "vehicle_types": vehicle_types,
+            "peak_hours": peak_hours,
+            "top_violations": top_violations,
+        }

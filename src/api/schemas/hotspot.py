@@ -24,6 +24,14 @@ class HotspotListResponse(BaseModel):
     total: int = Field(..., description="Total number of hotspot clusters", ge=0)
 
 
+class HotspotDetailResponse(HotspotResponse):
+    """Enriched hotspot with drill-down analytics."""
+
+    vehicle_types: dict[str, int] = Field(default_factory=dict, description="Vehicle type breakdown")
+    peak_hours: list[int] = Field(default_factory=list, description="Top peak hours")
+    top_violations: list[str] = Field(default_factory=list, description="Most common violation types")
+
+
 class HotspotQueryParams(BaseModel):
     """Query parameters for hotspot list filtering."""
 

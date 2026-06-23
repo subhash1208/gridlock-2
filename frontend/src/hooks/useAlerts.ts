@@ -11,7 +11,7 @@ export function useAlerts() {
   const query = useQuery({
     queryKey: ['alerts'],
     queryFn: () => api.alerts(),
-    refetchInterval: 30 * 1000, // 30s polling
+    refetchInterval: 60 * 1000, // 60s polling
   });
 
   const newAlerts = useMemo(() => {

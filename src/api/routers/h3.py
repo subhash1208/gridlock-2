@@ -7,20 +7,15 @@ import logging
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel
 
+from src.core.context import get_context
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["h3"])
 
 # ---------------------------------------------------------------------------
-# Graceful data load — API starts even when processed parquet is absent
+# Graceful data load — handled by AppContext singleton at startup
 # ---------------------------------------------------------------------------
-try:
-    from src.data.loader import get_violations_df
-
-    _df = get_violations_df()
-except Exception as _exc:
-    logger.warning("H3 data not available: %s", _exc)
-    _df = None  # type: ignore[assignment]
 
 
 # ── Response schemas ──────────────────────────────────────────────────────────
@@ -90,6 +85,7 @@ async def get_h3_cells(
     Raises:
         HTTPException: 503 if the processed DataFrame is not yet available.
     """
+    _df = get_context().df
     if _df is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -141,16 +137,13 @@ async def get_h3_cells(
 async def get_zone_boundaries() -> ZoneBoundariesResponse:
     """Return bounding box per police station zone for map overlay.
 
-    Derives per-zone extents from the latitude/longitude ranges of all
-    violations belonging to that station, providing rectangular overlays
-    suitable for GeoJsonLayer rendering on the frontend.
-
     Returns:
         ZoneBoundariesResponse with all zone extents.
 
     Raises:
         HTTPException: 503 if the processed DataFrame is not yet available.
     """
+    _df = get_context().df
     if _df is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

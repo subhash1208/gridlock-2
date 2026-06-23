@@ -20,8 +20,8 @@ build
 # Secrets — NEVER bake .env into the image
 .env
 
-# Raw data — large (~500MB), read-only source, not needed at runtime
-data/raw/
+# Raw data — large CSVs excluded, but parquet files needed
+data/raw/*.csv
 
 # Cache directories
 .pytest_cache

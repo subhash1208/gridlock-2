@@ -19,7 +19,7 @@ services:
 
     ports:
       - "8000:8000"   # FastAPI / Gunicorn
-      - "3000:3000"   # Next.js frontend
+      - "3000:7860"   # Next.js frontend (internal 7860 → external 3000)
 
     env_file:
       - ../.env

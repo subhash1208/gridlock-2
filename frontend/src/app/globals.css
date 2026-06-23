@@ -96,17 +96,54 @@
   100% { transform: translateY(0); }
 }
 
-/* ── Global dark theme base ─────────────────────────────────────────────────── */
-:root {
-  color-scheme: dark;
+/* ── Light theme overrides ─────────────────────────────────────────────────── */
+html[data-theme="light"] {
+  color-scheme: light;
+  --color-bg-base:     #F4F6F9;
+  --color-bg-surface:  #FFFFFF;
+  --color-bg-card:     #FFFFFF;
+  --color-bg-raised:   #F2F4F7;
+  --color-bg-overlay:  #E4E7EC;
+
+  --color-text-primary:   #101828;
+  --color-text-secondary: #344054;
+  --color-text-muted:     #667085;
+
+  --color-border-subtle:  rgba(0,0,0,0.06);
+  --color-border-default: rgba(0,0,0,0.10);
+  --color-border-strong:  rgba(0,0,0,0.18);
+
+  --shadow-card: 0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.04);
+  --shadow-card-hover: 0 4px 12px rgba(0,0,0,0.1), 0 2px 4px rgba(0,0,0,0.06);
 }
+
+/* Override Tailwind text utilities for light theme — prevents invisible text */
+html[data-theme="light"] .text-white { color: #101828; }
+html[data-theme="light"] .text-slate-200 { color: #344054; }
+html[data-theme="light"] .text-slate-300 { color: #344054; }
+html[data-theme="light"] .text-slate-400 { color: #667085; }
+html[data-theme="light"] .text-slate-500 { color: #667085; }
+html[data-theme="light"] .text-slate-600 { color: #4B5563; }
+html[data-theme="light"] .border-white\/10,
+html[data-theme="light"] .border-white\/\[0\.08\],
+html[data-theme="light"] .border-white\/\[0\.06\] { border-color: rgba(0,0,0,0.10); }
+html[data-theme="light"] .bg-white\/5,
+html[data-theme="light"] .bg-white\/\[0\.04\] { background-color: rgba(0,0,0,0.03); }
+html[data-theme="light"] .bg-slate-800 { background-color: #F2F4F7; }
+html[data-theme="light"] .bg-violet-950\/20,
+html[data-theme="light"] .bg-violet-950\/30 { background-color: rgba(124,58,237,0.08); }
+
+/* Recharts SVG text — lighten in dark mode since we use dark fills for light mode readability */
+html[data-theme="dark"] .recharts-cartesian-axis-tick-value { fill: #C8D6E5 !important; }
+html[data-theme="dark"] .recharts-cartesian-grid line { stroke: rgba(255,255,255,0.06) !important; }
 
 html,
 body {
-  background-color: #080C14;
-  color: #F0F6FC;
+  background-color: var(--color-bg-base);
+  color: var(--color-text-primary);
   font-family: var(--font-sans);
-  font-weight: 500;
+  font-weight: 400;
+  letter-spacing: 0.01em;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -115,6 +152,10 @@ body {
 * {
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+}
+
+html[data-theme="light"] * {
+  scrollbar-color: rgba(0, 0, 0, 0.15) transparent;
 }
 
 ::-webkit-scrollbar {
@@ -129,6 +170,20 @@ body {
 ::-webkit-scrollbar-thumb {
   background-color: rgba(255, 255, 255, 0.12);
   border-radius: 3px;
+}
+
+html[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background-color: rgba(0, 0, 0, 0.15);
+}
+
+/* Scroll shadow indicators — apply to any overflow container */
+.scroll-shadow {
+  background:
+    linear-gradient(var(--color-bg-card) 30%, transparent) center top,
+    linear-gradient(transparent, var(--color-bg-card) 70%) center bottom;
+  background-repeat: no-repeat;
+  background-size: 100% 24px;
+  background-attachment: local;
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -205,19 +260,20 @@ body {
 }
 
 /* ── Sonar / radar pulse rings (PulseOverlay) ───────────────────────────────── */
-.ring {
+.radar-pulse {
   position: absolute;
   border-radius: 50%;
-  border: 2px solid rgba(239, 68, 68, 0.8);
+  border: 3px solid rgba(239, 68, 68, 0.85);
+  box-shadow: 0 0 8px 2px rgba(239, 68, 68, 0.5);
   animation: radar-pulse 2.4s ease-out infinite;
 }
-.ring-1 { width: 40px; height: 40px; margin: -20px; animation-delay: 0s; }
-.ring-2 { width: 70px; height: 70px; margin: -35px; animation-delay: 0.6s; }
-.ring-3 { width: 100px; height: 100px; margin: -50px; animation-delay: 1.2s; }
+.radar-pulse-1 { width: 44px; height: 44px; margin: -22px; animation-delay: 0s; }
+.radar-pulse-2 { width: 76px; height: 76px; margin: -38px; animation-delay: 0.6s; }
+.radar-pulse-3 { width: 110px; height: 110px; margin: -55px; animation-delay: 1.2s; }
 
 @keyframes radar-pulse {
-  0%   { transform: scale(0.3); opacity: 0.9; }
-  60%  { opacity: 0.3; }
+  0%   { transform: scale(0.3); opacity: 1; }
+  60%  { opacity: 0.5; }
   100% { transform: scale(1.0); opacity: 0; }
 }
 

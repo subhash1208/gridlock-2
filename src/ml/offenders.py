@@ -12,6 +12,8 @@ import logging
 
 import pandas as pd
 
+from src.core.types import OffenderStats
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -117,7 +119,7 @@ def classify_pattern(zones: list[str], coords: list[tuple[float, float]]) -> str
 def compute_offender_stats(
     offenders: pd.DataFrame,
     total_violations: int,
-) -> dict:
+) -> OffenderStats:
     """Compute aggregate statistics about repeat offenders.
 
     Args:
@@ -125,21 +127,16 @@ def compute_offender_stats(
         total_violations: Total violations in the entire dataset.
 
     Returns:
-        Dict with keys:
-            total_repeat_offenders (int): Count of repeat offenders.
-            violations_by_repeaters (int): Sum of their violations.
-            violations_by_repeaters_pct (float): Percentage of total.
-            avg_violations_per_offender (float): Mean violations per offender.
-            insight (str): Human-readable summary.
+        OffenderStats with aggregate counts and insight text.
     """
     if offenders.empty:
-        return {
-            "total_repeat_offenders": 0,
-            "violations_by_repeaters": 0,
-            "violations_by_repeaters_pct": 0.0,
-            "avg_violations_per_offender": 0.0,
-            "insight": "No repeat offenders found in the dataset.",
-        }
+        return OffenderStats(
+            total_repeat_offenders=0,
+            violations_by_repeaters=0,
+            violations_by_repeaters_pct=0.0,
+            avg_violations_per_offender=0.0,
+            insight="No repeat offenders found in the dataset.",
+        )
 
     total_repeater_violations = int(offenders["violation_count"].sum())
     pct = round(total_repeater_violations / max(total_violations, 1) * 100, 1)
@@ -153,10 +150,10 @@ def compute_offender_stats(
 
     logger.info("Offender stats — %d offenders, %d violations (%.1f%%)", len(offenders), total_repeater_violations, pct)
 
-    return {
-        "total_repeat_offenders": len(offenders),
-        "violations_by_repeaters": total_repeater_violations,
-        "violations_by_repeaters_pct": pct,
-        "avg_violations_per_offender": avg,
-        "insight": insight,
-    }
+    return OffenderStats(
+        total_repeat_offenders=len(offenders),
+        violations_by_repeaters=total_repeater_violations,
+        violations_by_repeaters_pct=pct,
+        avg_violations_per_offender=avg,
+        insight=insight,
+    )

@@ -12,29 +12,45 @@ import ruptures as rpt
 def compute_hourly_heatmap(
     hours: np.ndarray,
     days_of_week: np.ndarray,
+    weights: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Compute a 24×7 violation count matrix from hour and day-of-week arrays.
+    """Compute a 24×7 violation heatmap matrix from hour and day-of-week arrays.
 
-    Uses ``numpy.bincount`` for an O(n) vectorised count.  Entries outside
-    the valid range [0–23] for hours or [0–6] for days are silently discarded.
+    When ``weights`` is None, counts violations per cell (raw count heatmap).
+    When ``weights`` is provided, sums the weight values per cell — enabling
+    PCU-weighted heatmaps where a bus (3.0 PCU) counts 3× more than a
+    motorcycle (0.6 PCU) for actual road capacity consumed.
+
+    Uses ``numpy.bincount`` for an O(n) vectorised aggregation.  Entries
+    outside the valid range [0–23] for hours or [0–6] for days are silently
+    discarded.
 
     Args:
         hours: 1-D integer array of hour-of-day values [0, 23].
         days_of_week: 1-D integer array of day-of-week values [0, 6], where
             0 = Monday and 6 = Sunday (ISO weekday convention).
+        weights: Optional 1-D float array of per-record weights (e.g. PCU
+            values from ``PCU_WEIGHTS``).  Same length as hours/days_of_week.
+            If None, each record contributes 1.0 (equivalent to counting).
 
     Returns:
-        2-D integer array of shape (24, 7).  Row index = hour of day,
+        2-D float array of shape (24, 7).  Row index = hour of day,
         column index = day of week (Monday = 0, Sunday = 6).
-        All entries are non-negative counts.
+        Values are sums of weights (or counts when weights is None).
     """
     h = np.asarray(hours, dtype=np.int64)
     d = np.asarray(days_of_week, dtype=np.int64)
 
     valid = (h >= 0) & (h <= 23) & (d >= 0) & (d <= 6)
     flat_idx = h[valid] * 7 + d[valid]
-    counts = np.bincount(flat_idx, minlength=24 * 7)
-    return counts.reshape(24, 7)
+
+    if weights is not None:
+        w = np.asarray(weights, dtype=np.float64)[valid]
+        sums = np.bincount(flat_idx, weights=w, minlength=24 * 7)
+    else:
+        sums = np.bincount(flat_idx, minlength=24 * 7).astype(np.float64)
+
+    return sums.reshape(24, 7)
 
 
 def detect_change_points(

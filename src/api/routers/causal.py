@@ -7,24 +7,14 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from src.api.schemas.causal import CausalResponse, EnforcementEvent
+from src.core.context import get_context
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["causal"])
 
-try:
-    from src.data.loader import get_violations_df
-    from src.services.causal_service import CausalService
-
-    _causal_service: CausalService | None = CausalService(get_violations_df())
-except Exception as _exc:
-    logger.warning("CausalService not available: %s", _exc)
-    _causal_service = None
-
-
-def _get_service() -> CausalService | None:
-    """Return the causal service instance."""
-    return _causal_service
+def _get_service():
+    return get_context().causal_service
 
 
 @router.get(
@@ -62,5 +52,5 @@ async def get_effectiveness(
             detail="Causal analysis unavailable.",
         )
 
-    events = [EnforcementEvent(**e) for e in result["enforcement_events"]]
+    events = [EnforcementEvent(**e.model_dump()) for e in result.enforcement_events]
     return CausalResponse(enforcement_events=events)
