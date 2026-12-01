@@ -1,12 +1,5 @@
-# mise (https://mise.jdx.dev) — polyglot version manager
-# Ensures consistent Python + Node versions across all contributors.
-# Install mise: curl https://mise.run | sh
-# Then: mise install
-
 [tools]
 python = "3.13"
-node = "24"
-
-[env]
-PYTHONPATH = "."
-NEXT_PUBLIC_API_URL = "http://localhost:8000"
+node = "24.17.0"
+uv = "0.11.28"
+"npm:pnpm" = "9.10.0"
